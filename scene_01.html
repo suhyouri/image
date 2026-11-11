@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>어깨 주사 · This Midge</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: #151a13; color: #fff; font: 15px/1.5 system-ui, sans-serif; }
+  main { position: relative; width: min(100vw, calc(100dvh * 4 / 3), 1024px); }
+  canvas { display: block; width: 100%; height: auto; background: #fff; image-rendering: pixelated; }
+  canvas:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  button { position: absolute; top: clamp(6px, 1.5vw, 16px); right: clamp(6px, 1.5vw, 16px); border: 1px solid #b9d6ac; background: #142012; color: #fff; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #59ff43; outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main aria-label="어깨 주사 미니게임">
+  <canvas id="scene" width="1024" height="768" tabindex="0" aria-label="바늘 조준 영역" aria-describedby="instructions"></canvas>
+  <div class="sr-only">
+    <strong id="progress" role="status">주입한 자리 0 / 4</strong>
+    <p id="instructions">방향키로 바늘 끝을 X에 맞추세요. 바늘이 붙으면 왼쪽과 오른쪽 방향키를 함께 눌러 주입하세요.</p>
+  </div>
+  <button id="restart" type="button" hidden>다시 시작</button>
+</main>
+<script src="./assets/main/scene-session.js"></script>
+<script>
+'use strict';
+
+const canvas = document.getElementById('scene');
+const context = canvas.getContext('2d', { alpha: false });
+const progress = document.getElementById('progress');
+const instructions = document.getElementById('instructions');
+const restart = document.getElementById('restart');
+const guide = instructions.textContent;
+const { width, height } = canvas;
+const holdSeconds = 0.36;
+const injectionSeconds = 0.55;
+const returnSeconds = 0.55;
+const plungerMask = new Path2D('M588 0 H801 V299 H590 V190 L600 169 L608 150 L607 113 L599 76 L588 64 Z');
+const hitRadius = 14;
+const targets = [
+  { x: 278, y: 502, mark: [260, 472, 44, 48] },
+  { x: 431, y: 542, mark: [416, 508, 40, 56] },
+  { x: 210, y: 644, mark: [188, 608, 48, 52] },
+  { x: 351, y: 700, mark: [324, 664, 56, 60] },
+];
+const arrows = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+const keys = new Set();
+const startAim = { x: 566, y: 654 };
+const aim = { ...startAim };
+const finished = new Set();
+let background;
+let needle;
+let plunger;
+let barrelMask;
+let playing = false;
+let elapsed = 0;
+let previousTime = null;
+let currentTarget = null;
+let hold = 0;
+let attachedTarget = null;
+let injecting = false;
+let injection = 0;
+let returnMotion = null;
+
+async function loadImage(path) {
+  const image = new Image();
+  image.src = path;
+  await image.decode();
+  return image;
+}
+
+async function loadNeedle() {
+  const [art, silhouette] = await Promise.all([
+    loadImage('./assets/images/scene_01/scene_01_s.png'),
+    loadImage('./assets/images/scene_01/scene_01_1.png'),
+  ]);
+  // The dithered art is opaque. Use the matching original's alpha to keep its white interior.
+  const sprite = document.createElement('canvas');
+  sprite.width = art.naturalWidth;
+  sprite.height = art.naturalHeight;
+  const brush = sprite.getContext('2d');
+  brush.drawImage(art, 0, 0);
+  brush.globalCompositeOperation = 'destination-in';
+  brush.drawImage(silhouette, 0, 0, sprite.width, sprite.height);
+
+  plunger = document.createElement('canvas');
+  plunger.width = sprite.width;
+  plunger.height = sprite.height;
+  const plungerBrush = plunger.getContext('2d');
+  plungerBrush.clip(plungerMask);
+  plungerBrush.drawImage(sprite, 0, 0);
+
+  barrelMask = new Path2D();
+  barrelMask.rect(0, 0, sprite.width, sprite.height);
+  barrelMask.addPath(plungerMask);
+  return sprite;
+}
+
+function positionAim(x, y) {
+  aim.x = Math.max(0, Math.min(width, x));
+  aim.y = Math.max(0, Math.min(height, y));
+}
+
+function tremor() {
+  const phase = elapsed % 4.7;
+  const burst = (phase - 2.5) / 1.55;
+  if (burst <= 0 || burst >= 1) return { x: 0, y: 0 };
+  const strength = Math.sin(Math.PI * burst) ** 0.65;
+  return {
+    x: Math.round(strength * (27 * Math.sin(elapsed * 51) + 9 * Math.sin(elapsed * 83))),
+    y: Math.round(strength * (18 * Math.sin(elapsed * 57) + 6 * Math.cos(elapsed * 91))),
+  };
+}
+
+function update(dt, offset) {
+  if (attachedTarget) {
+    positionAim(attachedTarget.x + offset.x, attachedTarget.y + offset.y);
+    if (injecting) {
+      injection = Math.min(1, injection + dt / injectionSeconds);
+      if (injection === 1) {
+        finished.add(attachedTarget);
+        attachedTarget = null;
+        injecting = false;
+        progress.textContent = `주입한 자리 ${finished.size} / ${targets.length}`;
+        if (finished.size === targets.length) {
+          playing = false;
+          positionAim(aim.x - offset.x, aim.y - offset.y);
+          returnMotion = { x: aim.x, y: aim.y, elapsed: 0 };
+          instructions.textContent = '네 곳에 모두 주사액을 주입했어요.';
+        } else {
+          instructions.textContent = guide;
+        }
+      }
+    }
+    return;
+  }
+
+  const horizontal = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
+  const vertical = Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp'));
+  if (horizontal || vertical) {
+    injection = 0;
+    const distance = dt * 350 / Math.hypot(horizontal, vertical);
+    positionAim(aim.x + horizontal * distance, aim.y + vertical * distance);
+  }
+
+  const target = targets.find(point => !finished.has(point) &&
+    Math.hypot(aim.x - point.x - offset.x, aim.y - point.y - offset.y) <= hitRadius);
+  if (target !== currentTarget) {
+    currentTarget = target;
+    hold = 0;
+  }
+  if (!target) return;
+  hold += dt;
+  if (hold < holdSeconds) return;
+
+  attachedTarget = target;
+  currentTarget = null;
+  hold = 0;
+  positionAim(target.x + offset.x, target.y + offset.y);
+  instructions.textContent = '바늘이 붙었어요. 왼쪽과 오른쪽 방향키를 함께 눌러 주입하세요.';
+}
+
+function draw(offset) {
+  context.imageSmoothingEnabled = false;
+  if (offset.x || offset.y) context.drawImage(background, 0, 0);
+  context.save();
+  context.translate(offset.x, offset.y);
+  context.drawImage(background, 0, 0);
+
+  // The X marks sit on solid white areas of the original background.
+  context.fillStyle = '#fff';
+  for (const point of finished) context.fillRect(...point.mark);
+  context.restore();
+
+  const scale = 0.825;
+  const x = Math.round(aim.x - 13 * scale);
+  const y = Math.round(aim.y - 294 * scale);
+  if (injection === 0) {
+    context.drawImage(needle, x, y, needle.width * scale, needle.height * scale);
+    return;
+  }
+
+  const slide = injection * injection * (3 - 2 * injection);
+  context.save();
+  context.translate(x, y);
+  context.scale(scale, scale);
+  context.save();
+  context.clip(plungerMask);
+  context.drawImage(plunger, -Math.round(166 * slide), Math.round(48 * slide));
+  context.restore();
+  context.clip(barrelMask, 'evenodd');
+  context.drawImage(needle, 0, 0);
+  context.restore();
+}
+
+function tick(time) {
+  const dt = previousTime === null ? 0 : Math.min(0.05, (time - previousTime) / 1000);
+  previousTime = time;
+  if (playing) elapsed += dt;
+  const offset = playing ? tremor() : { x: 0, y: 0 };
+  if (playing) update(dt, offset);
+  if (returnMotion) {
+    returnMotion.elapsed += dt;
+    const progress = Math.min(1, returnMotion.elapsed / returnSeconds);
+    const glide = progress * progress * (3 - 2 * progress);
+    injection = 1 - progress;
+    positionAim(
+      returnMotion.x + (startAim.x - returnMotion.x) * glide,
+      returnMotion.y + (startAim.y - returnMotion.y) * glide,
+    );
+    if (progress === 1) {
+      returnMotion = null;
+      window.mayflyScene.complete(800);
+    }
+  }
+  draw(playing ? offset : { x: 0, y: 0 });
+  requestAnimationFrame(tick);
+}
+
+function start() {
+  if (background && needle && finished.size < targets.length) playing = true;
+}
+
+canvas.addEventListener('keydown', event => {
+  if (!arrows.has(event.key)) return;
+  event.preventDefault();
+  keys.add(event.key);
+  if (!event.repeat && attachedTarget && !injecting && keys.has('ArrowLeft') && keys.has('ArrowRight')) {
+    injecting = true;
+    injection = 0;
+  }
+  start();
+});
+canvas.addEventListener('keyup', event => keys.delete(event.key));
+canvas.addEventListener('blur', () => keys.clear());
+document.addEventListener('visibilitychange', () => { previousTime = null; keys.clear(); });
+
+restart.addEventListener('click', () => {
+  finished.clear();
+  elapsed = hold = injection = 0;
+  currentTarget = attachedTarget = null;
+  injecting = false;
+  keys.clear();
+  returnMotion = null;
+  positionAim(startAim.x, startAim.y);
+  progress.textContent = '주입한 자리 0 / 4';
+  instructions.textContent = guide;
+  canvas.focus({ preventScroll: true });
+  start();
+});
+
+Promise.all([loadImage('./assets/images/scene_01/scene_01-d.png'), loadNeedle()]).then(assets => {
+  [background, needle] = assets;
+  restart.hidden = false;
+  canvas.focus({ preventScroll: true });
+  requestAnimationFrame(tick);
+}).catch(() => {
+  instructions.textContent = '장면 이미지를 열 수 없어요. scenes 폴더에 PNG 파일이 있는지 확인해 주세요.';
+});
+</script>
+</body>
+</html>

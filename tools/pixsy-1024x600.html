@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixsy 스타일 이미지 변환기</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #f3f0fa; background: #272338; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: clamp(16px, 4vw, 48px); }
+  main { max-width: 1120px; margin: auto; }
+  header p, .note, #status { color: #d0c8df; line-height: 1.5; }
+  header p { margin: 0 0 24px; }
+  h1 { font-size: clamp(25px, 4vw, 38px); margin: 0 0 6px; }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 270px); gap: 22px; align-items: start; }
+  .preview, .controls { background: #373149; border: 1px solid #605674; border-radius: 14px; padding: 16px; }
+  .preview { display: grid; gap: 12px; }
+  .dropzone { display: grid; min-height: 72px; place-items: center; text-align: center; padding: 12px; border: 1px dashed #a195b6; border-radius: 8px; cursor: pointer; }
+  .dropzone:focus-within, .dropzone.dragging { outline: 2px solid #f48ba0; outline-offset: 2px; }
+  .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; background: #211d30; border-radius: 4px; }
+  #preview { max-height: min(65vh, 600px); object-fit: contain; }
+  #crop-control:not([hidden]) { display: grid; gap: 6px; }
+  #crop-preview { image-rendering: auto; }
+  #crop-preview[tabindex="0"] { cursor: grab; touch-action: none; }
+  #crop-preview.dragging { cursor: grabbing; }
+  #crop-preview:focus-visible { outline: 2px solid #f48ba0; outline-offset: 3px; }
+  .controls { display: grid; gap: 16px; }
+  .controls h2 { margin: 0; font-size: 18px; }
+  .field { display: grid; gap: 5px; }
+  .size-fields, .size-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .size-fields input { width: 100%; min-width: 0; font: inherit; border-radius: 6px; padding: 6px; }
+  .size-buttons button { background: #514764; color: inherit; font-size: 13px; }
+  .colors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  input[type=color] { width: 100%; height: 34px; padding: 2px; }
+  input[type=range] { width: 100%; margin: 0; accent-color: #f48ba0; }
+  select, button { font: inherit; border-radius: 6px; padding: 8px; }
+  select { width: 100%; }
+  output { float: right; font-variant-numeric: tabular-nums; }
+  button { border: 0; background: #f48ba0; color: #251c30; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: default; }
+  .note, #status { margin: 0; font-size: 13px; }
+  #status { min-height: 1.5em; overflow-wrap: anywhere; }
+  a { color: #ffb0c0; }
+  footer { margin-top: 14px; }
+  @media (max-width: 760px) { .workspace { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Pixsy 스타일 이미지 변환기</h1>
+    <p>두 가지 색의 픽셀 이미지 · PNG / GIF</p>
+  </header>
+  <div class="workspace">
+    <section class="preview" aria-label="이미지 미리보기">
+      <label class="dropzone" id="dropzone" for="file">
+        <input class="file-input" type="file" id="file" accept="image/*">
+        <span>이미지 선택 또는 여기에 드래그</span>
+      </label>
+      <canvas id="preview" width="1024" height="600" aria-label="1024 × 600 변환 미리보기"></canvas>
+      <p id="status" role="status">변환할 이미지를 선택하세요.</p>
+    </section>
+    <section class="controls" aria-label="변환 설정">
+      <h2>변환 설정</h2>
+      <div class="colors">
+        <label class="field">밝은 부분 <input type="color" id="light" value="#ffffff"></label>
+        <label class="field">어두운 부분 <input type="color" id="dark" value="#59ff43"></label>
+      </div>
+      <label class="field" for="brightness">
+        <span>밝기 <output id="brightness-value" for="brightness">0</output></span>
+        <input type="range" id="brightness" min="-100" max="100" value="0">
+      </label>
+      <label class="field" for="dither">
+        디더링 패턴
+        <select id="dither">
+          <option value="none">끄기</option>
+          <option value="floyd-steinberg">Floyd–Steinberg · 기존 방식</option>
+          <option value="2">Bayer 2 × 2</option>
+          <option value="4">Bayer 4 × 4 · 게임 캐릭터</option>
+          <option value="8">Bayer 8 × 8 · 게임 배경</option>
+        </select>
+      </label>
+      <label class="field" for="pixel-size">
+        픽셀 크기
+        <select id="pixel-size">
+          <option value="1">1 px</option>
+          <option value="2">2 px</option>
+          <option value="4" selected>4 px · 게임 기준</option>
+          <option value="8">8 px</option>
+        </select>
+      </label>
+      <div class="field">
+        <span>출력 크기 (px)</span>
+        <div class="size-fields">
+          <label class="field">가로 <input id="output-width" type="number" min="1" max="4096" step="1" value="1024"></label>
+          <label class="field">세로 <input id="output-height" type="number" min="1" max="4096" step="1" value="600"></label>
+        </div>
+        <div class="size-buttons">
+          <button id="default-size" type="button">1024 × 600</button>
+          <button id="source-size" type="button" disabled>원본 크기</button>
+        </div>
+      </div>
+      <label class="field" for="fit">
+        화면에 맞추기
+        <select id="fit">
+          <option value="cover">화면 채우기 · 바깥 잘림</option>
+          <option value="contain">전체 이미지 보이기 · 여백 추가</option>
+        </select>
+      </label>
+      <div id="crop-control" hidden>
+        <span>사진 위치와 크기 <output id="crop-zoom">100%</output></span>
+        <canvas id="crop-preview" width="480" height="300" tabindex="-1"
+          aria-label="원본 이미지의 자르기 틀" aria-describedby="crop-help"></canvas>
+        <p class="note" id="crop-help">틀 안을 끌어 이동하고, 모서리를 안쪽으로 끌어 사진을 확대하세요. 방향키와 +/− 키도 쓸 수 있어요.</p>
+        <button id="reset-crop" type="button">자동 맞춤</button>
+      </div>
+      <button id="download" type="button" disabled>1024 × 600 PNG 저장</button>
+      <button id="gif-download" type="button" hidden disabled>1024 × 600 GIF 저장</button>
+    </section>
+  </div>
+  <footer class="note">
+    이미지는 브라우저 안에서 처리됩니다. GIF는 첫 프레임을 미리 보고 애니메이션으로 저장할 수 있어요.
+    <a href="https://ruin.itch.io/pixsy" target="_blank" rel="noopener noreferrer">참고한 도구 Pixsy</a>
+  </footer>
+</main>
+<script>
+/* gifenc 1.0.3 · https://github.com/mattdesl/gifenc
+The MIT License (MIT)
+Copyright (c) 2017 Matt DesLauriers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
+OR OTHER DEALINGS IN THE SOFTWARE.
+*/
+var PixsyGif=(()=>{var lt=Object.create;var q=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var at=Object.getOwnPropertyNames;var ft=Object.getPrototypeOf,ut=Object.prototype.hasOwnProperty;var gt=(t,e)=>()=>{try{return e||t((e={exports:{}}).exports,e),e.exports}catch(o){throw e=0,o}},wt=(t,e)=>{for(var o in e)q(t,o,{get:e[o],enumerable:!0})},W=(t,e,o,n)=>{if(e&&typeof e=="object"||typeof e=="function")for(let r of at(e))!ut.call(t,r)&&r!==o&&q(t,r,{get:()=>e[r],enumerable:!(n=st(e,r))||n.enumerable});return t};var dt=(t,e,o)=>(o=t!=null?lt(ft(t)):{},W(e||!t||!t.__esModule?q(o,"default",{value:t,enumerable:!0}):o,t)),ht=t=>W(q({},"__esModule",{value:!0}),t);var it=gt(H=>{var Y=Object.defineProperty,yt=t=>Y(t,"__esModule",{value:!0}),bt=(t,e)=>{for(var o in e)Y(t,o,{get:e[o],enumerable:!0})};yt(H);bt(H,{GIFEncoder:()=>rt,applyPalette:()=>Ct,default:()=>Dt,nearestColor:()=>Ft,nearestColorIndex:()=>et,nearestColorIndexWithDistance:()=>nt,prequantize:()=>It,quantize:()=>Mt,snapColorsToPalette:()=>Et});var pt={signature:"GIF",version:"89a",trailer:59,extensionIntroducer:33,applicationExtensionLabel:255,graphicControlExtensionLabel:249,imageSeparator:44,signatureSize:3,versionSize:3,globalColorTableFlagMask:128,colorResolutionMask:112,sortFlagMask:8,globalColorTableSizeMask:7,applicationIdentifierSize:8,applicationAuthCodeSize:3,disposalMethodMask:28,userInputFlagMask:2,transparentColorFlagMask:1,localColorTableFlagMask:128,interlaceFlagMask:64,idSortFlagMask:32,localColorTableSizeMask:7};function J(t=256){let e=0,o=new Uint8Array(t);return{get buffer(){return o.buffer},reset(){e=0},bytesView(){return o.subarray(0,e)},bytes(){return o.slice(0,e)},writeByte(r){n(e+1),o[e]=r,e++},writeBytes(r,i=0,c=r.length){n(e+c);for(let s=0;s<c;s++)o[e++]=r[s+i]},writeBytesView(r,i=0,c=r.byteLength){n(e+c),o.set(r.subarray(i,i+c),e),e+=c}};function n(r){var i=o.length;if(i>=r)return;var c=1024*1024;r=Math.max(r,i*(i<c?2:1.125)>>>0),i!=0&&(r=Math.max(r,256));let s=o;o=new Uint8Array(r),e>0&&o.set(s.subarray(0,e),0)}}var L=12,Z=5003,Bt=[0,1,3,7,15,31,63,127,255,511,1023,2047,4095,8191,16383,32767,65535];function At(t,e,o,n,r=J(512),i=new Uint8Array(256),c=new Int32Array(Z),s=new Int32Array(Z)){let g=c.length,f=Math.max(2,n);i.fill(0),s.fill(0),c.fill(-1);let a=0,l=0,w=f+1,p=w,d=!1,h=p,x=(1<<h)-1,u=1<<w-1,C=u+1,A=u+2,y=0,v=o[0],E=0;for(let B=g;B<65536;B*=2)++E;E=8-E,r.writeByte(f),_(u);let b=o.length;for(let B=1;B<b;B++)t:{let k=o[B],z=(k<<L)+v,M=k<<E^v;if(c[M]===z){v=s[M];break t}let m=M===0?1:g-M;for(;c[M]>=0;)if(M-=m,M<0&&(M+=g),c[M]===z){v=s[M];break t}_(v),v=k,A<1<<L?(s[M]=A++,c[M]=z):(c.fill(-1),A=u+2,d=!0,_(u))}return _(v),_(C),r.writeByte(0),r.bytesView();function _(B){for(a&=Bt[l],l>0?a|=B<<l:a=B,l+=h;l>=8;)i[y++]=a&255,y>=254&&(r.writeByte(y),r.writeBytesView(i,0,y),y=0),a>>=8,l-=8;if((A>x||d)&&(d?(h=p,x=(1<<h)-1,d=!1):(++h,x=h===L?1<<h:(1<<h)-1)),B==C){for(;l>0;)i[y++]=a&255,y>=254&&(r.writeByte(y),r.writeBytesView(i,0,y),y=0),a>>=8,l-=8;y>0&&(r.writeByte(y),r.writeBytesView(i,0,y),y=0)}}}var xt=At;function Q(t,e,o){return t<<8&63488|e<<2&992|o>>3}function $(t,e,o,n){return t>>4|e&240|(o&240)<<4|(n&240)<<8}function tt(t,e,o){return t>>4<<8|e&240|o>>4}function G(t,e,o){return t<e?e:t>o?o:t}function S(t){return t*t}function K(t,e,o){var n=0,r=1e100;let i=t[e],c=i.cnt,s=i.ac,g=i.rc,f=i.gc,a=i.bc;for(var l=i.fw;l!=0;l=t[l].fw){let p=t[l],d=p.cnt,h=c*d/(c+d);if(!(h>=r)){var w=0;o&&(w+=h*S(p.ac-s),w>=r)||(w+=h*S(p.rc-g),!(w>=r)&&(w+=h*S(p.gc-f),!(w>=r)&&(w+=h*S(p.bc-a),!(w>=r)&&(r=w,n=l))))}}i.err=r,i.nn=n}function O(){return{ac:0,rc:0,gc:0,bc:0,cnt:0,nn:0,fw:0,bk:0,tm:0,mtm:0,err:0}}function vt(t,e){let o=e==="rgb444"?4096:65536,n=new Array(o),r=t.length;if(e==="rgba4444")for(let i=0;i<r;++i){let c=t[i],s=c>>24&255,g=c>>16&255,f=c>>8&255,a=c&255,l=$(a,f,g,s),w=l in n?n[l]:n[l]=O();w.rc+=a,w.gc+=f,w.bc+=g,w.ac+=s,w.cnt++}else if(e==="rgb444")for(let i=0;i<r;++i){let c=t[i],s=c>>16&255,g=c>>8&255,f=c&255,a=tt(f,g,s),l=a in n?n[a]:n[a]=O();l.rc+=f,l.gc+=g,l.bc+=s,l.cnt++}else for(let i=0;i<r;++i){let c=t[i],s=c>>16&255,g=c>>8&255,f=c&255,a=Q(f,g,s),l=a in n?n[a]:n[a]=O();l.rc+=f,l.gc+=g,l.bc+=s,l.cnt++}return n}function Mt(t,e,o={}){let{format:n="rgb565",clearAlpha:r=!0,clearAlphaColor:i=0,clearAlphaThreshold:c=0,oneBitAlpha:s=!1}=o;if(!t||!t.buffer)throw new Error("quantize() expected RGBA Uint8Array data");if(!(t instanceof Uint8Array)&&!(t instanceof Uint8ClampedArray))throw new Error("quantize() expected RGBA Uint8Array data");let g=new Uint32Array(t.buffer),f=o.useSqrt!==!1,a=n==="rgba4444",l=vt(g,n),w=l.length,p=w-1,d=new Uint32Array(w+1);for(var h=0,u=0;u<w;++u){let I=l[u];if(I!=null){var x=1/I.cnt;a&&(I.ac*=x),I.rc*=x,I.gc*=x,I.bc*=x,l[h++]=I}}S(e)/h<.022&&(f=!1);for(var u=0;u<h-1;++u)l[u].fw=u+1,l[u+1].bk=u,f&&(l[u].cnt=Math.sqrt(l[u].cnt));f&&(l[u].cnt=Math.sqrt(l[u].cnt));var C,A,y;for(u=0;u<h;++u){K(l,u,!1);var v=l[u].err;for(A=++d[0];A>1&&(y=A>>1,!(l[C=d[y]].err<=v));A=y)d[A]=C;d[A]=u}var E=h-e;for(u=0;u<E;){for(var b;;){var _=d[1];if(b=l[_],b.tm>=b.mtm&&l[b.nn].mtm<=b.tm)break;b.mtm==p?_=d[1]=d[d[0]--]:(K(l,_,!1),b.tm=u);var v=l[_].err;for(A=1;(y=A+A)<=d[0]&&(y<d[0]&&l[d[y]].err>l[d[y+1]].err&&y++,!(v<=l[C=d[y]].err));A=y)d[A]=C;d[A]=_}var B=l[b.nn],k=b.cnt,z=B.cnt,x=1/(k+z);a&&(b.ac=x*(k*b.ac+z*B.ac)),b.rc=x*(k*b.rc+z*B.rc),b.gc=x*(k*b.gc+z*B.gc),b.bc=x*(k*b.bc+z*B.bc),b.cnt+=B.cnt,b.mtm=++u,l[B.bk].fw=B.fw,l[B.fw].bk=B.bk,B.mtm=p}let M=[];var m=0;for(u=0;;++m){let R=G(Math.round(l[u].rc),0,255),I=G(Math.round(l[u].gc),0,255),V=G(Math.round(l[u].bc),0,255),T=255;a&&(T=G(Math.round(l[u].ac),0,255),s&&(T=T<=(typeof s=="number"?s:127)?0:255),r&&T<=c&&(R=I=V=i,T=0));let N=a?[R,I,V,T]:[R,I,V];if(_t(M,N)||M.push(N),(u=l[u].fw)==0)break}return M}function _t(t,e){for(let o=0;o<t.length;o++){let n=t[o],r=n[0]===e[0]&&n[1]===e[1]&&n[2]===e[2],i=n.length>=4&&e.length>=4?n[3]===e[3]:!0;if(r&&i)return!0}return!1}function P(t,e){var o=0,n;for(n=0;n<t.length;n++){let r=t[n]-e[n];o+=r*r}return o}function D(t,e){return e>1?Math.round(t/e)*e:t}function It(t,{roundRGB:e=5,roundAlpha:o=10,oneBitAlpha:n=null}={}){let r=new Uint32Array(t.buffer);for(let i=0;i<r.length;i++){let c=r[i],s=c>>24&255,g=c>>16&255,f=c>>8&255,a=c&255;s=D(s,o),n&&(s=s<=(typeof n=="number"?n:127)?0:255),a=D(a,e),f=D(f,e),g=D(g,e),r[i]=s<<24|g<<16|f<<8|a<<0}}function Ct(t,e,o="rgb565"){if(!t||!t.buffer)throw new Error("quantize() expected RGBA Uint8Array data");if(!(t instanceof Uint8Array)&&!(t instanceof Uint8ClampedArray))throw new Error("quantize() expected RGBA Uint8Array data");if(e.length>256)throw new Error("applyPalette() only works with 256 colors or less");let n=new Uint32Array(t.buffer),r=n.length,i=o==="rgb444"?4096:65536,c=new Uint8Array(r),s=new Array(i),g=o==="rgba4444";if(o==="rgba4444")for(let f=0;f<r;f++){let a=n[f],l=a>>24&255,w=a>>16&255,p=a>>8&255,d=a&255,h=$(d,p,w,l),x=h in s?s[h]:s[h]=kt(d,p,w,l,e);c[f]=x}else{let f=o==="rgb444"?tt:Q;for(let a=0;a<r;a++){let l=n[a],w=l>>16&255,p=l>>8&255,d=l&255,h=f(d,p,w),x=h in s?s[h]:s[h]=zt(d,p,w,e);c[a]=x}}return c}function kt(t,e,o,n,r){let i=0,c=1e100;for(let s=0;s<r.length;s++){let g=r[s],f=g[3],a=U(f-n);if(a>c)continue;let l=g[0];if(a+=U(l-t),a>c)continue;let w=g[1];if(a+=U(w-e),a>c)continue;let p=g[2];a+=U(p-o),!(a>c)&&(c=a,i=s)}return i}function zt(t,e,o,n){let r=0,i=1e100;for(let c=0;c<n.length;c++){let s=n[c],g=s[0],f=U(g-t);if(f>i)continue;let a=s[1];if(f+=U(a-e),f>i)continue;let l=s[2];f+=U(l-o),!(f>i)&&(i=f,r=c)}return r}function Et(t,e,o=5){if(!t.length||!e.length)return;let n=t.map(c=>c.slice(0,3)),r=o*o,i=t[0].length;for(let c=0;c<e.length;c++){let s=e[c];s.length<i?s=[s[0],s[1],s[2],255]:s.length>i?s=s.slice(0,3):s=s.slice();let g=nt(n,s.slice(0,3),P),f=g[0],a=g[1];a>0&&a<=r&&(t[f]=s)}}function U(t){return t*t}function et(t,e,o=P){let n=1/0,r=-1;for(let i=0;i<t.length;i++){let c=t[i],s=o(e,c);s<n&&(n=s,r=i)}return r}function nt(t,e,o=P){let n=1/0,r=-1;for(let i=0;i<t.length;i++){let c=t[i],s=o(e,c);s<n&&(n=s,r=i)}return[r,n]}function Ft(t,e,o=P){return t[et(t,e,o)]}function rt(t={}){let{initialCapacity:e=4096,auto:o=!0}=t,n=J(e),r=5003,i=new Uint8Array(256),c=new Int32Array(r),s=new Int32Array(r),g=!1;return{reset(){n.reset(),g=!1},finish(){n.writeByte(pt.trailer)},bytes(){return n.bytes()},bytesView(){return n.bytesView()},get buffer(){return n.buffer},get stream(){return n},writeHeader:f,writeFrame(a,l,w,p={}){let{transparent:d=!1,transparentIndex:h=0,delay:x=0,palette:u=null,repeat:C=0,colorDepth:A=8,dispose:y=-1}=p,v=!1;if(o?g||(v=!0,f(),g=!0):v=!!p.first,l=Math.max(0,Math.floor(l)),w=Math.max(0,Math.floor(w)),v){if(!u)throw new Error("First frame must include a { palette } option");Tt(n,l,w,u,A),X(n,u),C>=0&&St(n,C)}let E=Math.round(x/10);Ut(n,y,E,d,h);let b=!!u&&!v;qt(n,l,w,b?u:null),b&&X(n,u),Gt(n,a,l,w,A,i,c,s)}};function f(){ot(n,"GIF89a")}}function Ut(t,e,o,n,r){t.writeByte(33),t.writeByte(249),t.writeByte(4),r<0&&(r=0,n=!1);var i,c;n?(i=1,c=2):(i=0,c=0),e>=0&&(c=e&7),c<<=2,t.writeByte(0|c|0|i),F(t,o),t.writeByte(r||0),t.writeByte(0)}function Tt(t,e,o,n,r=8){let s=j(n.length)-1,g=128|r-1<<4|0|s,f=0,a=0;F(t,e),F(t,o),t.writeBytes([g,f,a])}function St(t,e){t.writeByte(33),t.writeByte(255),t.writeByte(11),ot(t,"NETSCAPE2.0"),t.writeByte(3),t.writeByte(1),F(t,e),t.writeByte(0)}function X(t,e){let o=1<<j(e.length);for(let n=0;n<o;n++){let r=[0,0,0];n<e.length&&(r=e[n]),t.writeByte(r[0]),t.writeByte(r[1]),t.writeByte(r[2])}}function qt(t,e,o,n){if(t.writeByte(44),F(t,0),F(t,0),F(t,e),F(t,o),n){let c=j(n.length)-1;t.writeByte(128|c)}else t.writeByte(0)}function Gt(t,e,o,n,r=8,i,c,s){xt(o,n,e,r,t,i,c,s)}function F(t,e){t.writeByte(e&255),t.writeByte(e>>8&255)}function ot(t,e){for(var o=0;o<e.length;o++)t.writeByte(e.charCodeAt(o))}function j(t){return Math.max(Math.ceil(Math.log2(t)),1)}var Dt=rt});var Pt={};wt(Pt,{GIFEncoder:()=>ct.GIFEncoder});var ct=dt(it());return ht(Pt);})();
+</script>
+<script>
+'use strict';
+
+const byId = id => document.getElementById(id);
+const preview = byId('preview');
+const output = preview.getContext('2d', { alpha: false });
+const sample = document.createElement('canvas');
+const sampling = sample.getContext('2d', { alpha: false, willReadFrequently: true });
+const brightness = byId('brightness');
+const fit = byId('fit');
+const widthInput = byId('output-width');
+const heightInput = byId('output-height');
+const sourceSize = byId('source-size');
+const dither = byId('dither');
+const pixelSize = byId('pixel-size');
+const cropControl = byId('crop-control');
+const cropPreview = byId('crop-preview');
+const cropContext = cropPreview.getContext('2d');
+const cropZoom = byId('crop-zoom');
+const cropHandleRadius = 11;
+const maxZoom = 8;
+const download = byId('download');
+const gifDownload = byId('gif-download');
+const status = byId('status');
+let image = null;
+let gifFile = null;
+let imageStatus = '';
+let filename = '';
+let loadId = 0;
+let frame = 0;
+let positionX = 0.5;
+let positionY = 0.5;
+let cropDrag = null;
+let zoom = 1;
+
+const bayerRanks = {
+  2: [0, 2, 3, 1],
+  4: [
+     0,  8,  2, 10,
+    12,  4, 14,  6,
+     3, 11,  1,  9,
+    15,  7, 13,  5,
+  ],
+  8: [
+     0, 32,  8, 40,  2, 34, 10, 42,
+    48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44,  4, 36, 14, 46,  6, 38,
+    60, 28, 52, 20, 62, 30, 54, 22,
+     3, 35, 11, 43,  1, 33,  9, 41,
+    51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47,  7, 39, 13, 45,  5, 37,
+    63, 31, 55, 23, 61, 29, 53, 21,
+  ],
+};
+
+function readColor(value) {
+  return [1, 3, 5].map(index => Number.parseInt(value.slice(index, index + 2), 16));
+}
+
+function updateOutputSize() {
+  for (const [input, axis] of [[widthInput, 'width'], [heightInput, 'height']]) {
+    const size = input.valueAsNumber;
+    if (Number.isInteger(size) && input.validity.valid && size !== preview[axis]) {
+      preview[axis] = size;
+    }
+  }
+  const size = `${preview.width} × ${preview.height}`;
+  preview.setAttribute('aria-label', `${size} 변환 미리보기`);
+  download.textContent = `${size} PNG 저장`;
+  gifDownload.textContent = `${size} GIF 저장`;
+}
+
+function setOutputSize(width, height) {
+  widthInput.value = width;
+  heightInput.value = height;
+  scheduleRender();
+}
+
+function readSettings() {
+  const matrixSize = Number(dither.value);
+  return {
+    width: preview.width,
+    height: preview.height,
+    step: Number(pixelSize.value),
+    zoom,
+    cover: fit.value === 'cover',
+    x: positionX,
+    y: positionY,
+    palette: [readColor(byId('dark').value), readColor(byId('light').value)],
+    bias: Number(brightness.value),
+    diffuse: dither.value === 'floyd-steinberg',
+    matrixSize,
+    thresholds: bayerRanks[matrixSize]?.map(rank => (rank + 0.5) * 255 / (matrixSize ** 2)),
+  };
+}
+
+function quantize(source, settings) {
+  const { step, cover, bias, diffuse, matrixSize, thresholds } = settings;
+  const sourceWidth = source.displayWidth ?? source.width;
+  const sourceHeight = source.displayHeight ?? source.height;
+  sample.width = Math.ceil(settings.width / step);
+  sample.height = Math.ceil(settings.height / step);
+  const { width, height } = sample;
+  const fitScale = (cover ? Math.max : Math.min)(settings.width / sourceWidth, settings.height / sourceHeight);
+  const ratio = fitScale * (cover ? settings.zoom : 1);
+  const drawnWidth = sourceWidth * ratio;
+  const drawnHeight = sourceHeight * ratio;
+  const x = (settings.width - drawnWidth) * (cover ? settings.x : 0.5);
+  const y = (settings.height - drawnHeight) * (cover ? settings.y : 0.5);
+
+  sampling.fillStyle = '#fff';
+  sampling.fillRect(0, 0, width, height);
+  sampling.imageSmoothingQuality = 'high';
+  sampling.setTransform(width / settings.width, 0, 0, height / settings.height, 0, 0);
+  sampling.drawImage(source, x, y, drawnWidth, drawnHeight);
+  const data = sampling.getImageData(0, 0, width, height).data;
+  const indices = new Uint8Array(width * height);
+  let currentErrors = new Float32Array(width + 2);
+  let nextErrors = new Float32Array(width + 2);
+
+  for (let row = 0; row < height; row++) {
+    for (let col = 0; col < width; col++) {
+      const pixel = row * width + col;
+      const offset = pixel * 4;
+      const luminance = 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2];
+      const value = Math.max(0, Math.min(255, luminance + bias + currentErrors[col + 1]));
+      const threshold = thresholds ? thresholds[(row % matrixSize) * matrixSize + col % matrixSize] : 128;
+      const isLight = value >= threshold;
+      indices[pixel] = Number(isLight);
+
+      if (diffuse) {
+        const error = (value - (isLight ? 255 : 0)) / 16;
+        currentErrors[col + 2] += error * 7;
+        nextErrors[col] += error * 3;
+        nextErrors[col + 1] += error * 5;
+        nextErrors[col + 2] += error;
+      }
+    }
+    [currentErrors, nextErrors] = [nextErrors, currentErrors];
+    nextErrors.fill(0);
+  }
+  return indices;
+}
+
+function cropLayout() {
+  const sourceWidth = image.displayWidth ?? image.width;
+  const sourceHeight = image.displayHeight ?? image.height;
+  const scale = Math.min(cropPreview.width / sourceWidth, cropPreview.height / sourceHeight);
+  const width = sourceWidth * scale;
+  const height = sourceHeight * scale;
+  const left = (cropPreview.width - width) / 2;
+  const top = (cropPreview.height - height) / 2;
+  const aspect = preview.width / preview.height;
+  const cropWidth = Math.min(width, height * aspect) / zoom;
+  const cropHeight = Math.min(height, width / aspect) / zoom;
+  const travelX = width - cropWidth;
+  const travelY = height - cropHeight;
+  return {
+    left, top, width, height, cropWidth, cropHeight, travelX, travelY,
+    cropX: left + travelX * positionX,
+    cropY: top + travelY * positionY,
+  };
+}
+
+function renderCrop() {
+  cropControl.hidden = !image || fit.value !== 'cover';
+  if (cropControl.hidden) return;
+
+  const { left, top, width, height, cropX, cropY, cropWidth, cropHeight } = cropLayout();
+  cropPreview.tabIndex = 0;
+  cropZoom.value = `${Math.round(zoom * 100)}%`;
+  cropContext.clearRect(0, 0, cropPreview.width, cropPreview.height);
+  cropContext.fillStyle = '#fff';
+  cropContext.fillRect(left, top, width, height);
+  cropContext.drawImage(image, left, top, width, height);
+  cropContext.fillStyle = 'rgba(15, 12, 23, 0.6)';
+  cropContext.beginPath();
+  cropContext.rect(left, top, width, height);
+  cropContext.rect(cropX, cropY, cropWidth, cropHeight);
+  cropContext.fill('evenodd');
+  cropContext.strokeStyle = '#211d30';
+  cropContext.lineWidth = 5;
+  cropContext.strokeRect(cropX, cropY, cropWidth, cropHeight);
+  cropContext.strokeStyle = '#fff';
+  cropContext.lineWidth = 2;
+  cropContext.strokeRect(cropX, cropY, cropWidth, cropHeight);
+  for (const x of [cropX, cropX + cropWidth]) {
+    for (const y of [cropY, cropY + cropHeight]) {
+      cropContext.fillStyle = '#211d30';
+      cropContext.fillRect(x - 8, y - 8, 16, 16);
+      cropContext.fillStyle = '#fff';
+      cropContext.fillRect(x - 6, y - 6, 12, 12);
+    }
+  }
+}
+
+function cropPoint(event) {
+  const bounds = cropPreview.getBoundingClientRect();
+  return {
+    x: (event.clientX - bounds.left) * cropPreview.width / bounds.width,
+    y: (event.clientY - bounds.top) * cropPreview.height / bounds.height,
+  };
+}
+
+function moveCrop(x, y) {
+  positionX = Math.max(0, Math.min(1, x));
+  positionY = Math.max(0, Math.min(1, y));
+  scheduleRender();
+}
+
+function resizeCrop(point, drag) {
+  const deltaX = point.x - drag.start.x;
+  const deltaY = point.y - drag.start.y;
+  const lengthSquared = drag.vectorX ** 2 + drag.vectorY ** 2;
+  const factor = 1 + (deltaX * drag.vectorX + deltaY * drag.vectorY) / lengthSquared;
+  zoom = Math.max(1, Math.min(maxZoom, drag.zoom / Math.max(1 / maxZoom, factor)));
+  const { left, top, travelX, travelY, cropWidth, cropHeight } = cropLayout();
+  const nextX = drag.anchorX - (drag.vectorX < 0 ? cropWidth : 0);
+  const nextY = drag.anchorY - (drag.vectorY < 0 ? cropHeight : 0);
+  moveCrop(
+    travelX > 0.01 ? (nextX - left) / travelX : positionX,
+    travelY > 0.01 ? (nextY - top) / travelY : positionY,
+  );
+}
+
+function dragCrop(point, layout) {
+  const { left, top, travelX, travelY } = layout;
+  moveCrop(
+    travelX > 0.01 ? (point.x - left - cropDrag.offsetX) / travelX : positionX,
+    travelY > 0.01 ? (point.y - top - cropDrag.offsetY) / travelY : positionY,
+  );
+}
+
+cropPreview.addEventListener('pointerdown', event => {
+  if (cropControl.hidden || cropPreview.tabIndex < 0 || cropDrag || event.button !== 0) return;
+  const point = cropPoint(event);
+  const layout = cropLayout();
+  const { left, top, width, height, cropX, cropY, cropWidth, cropHeight } = layout;
+  const right = cropX + cropWidth;
+  const bottom = cropY + cropHeight;
+  const nearLeft = Math.abs(point.x - cropX) <= Math.abs(point.x - right);
+  const nearTop = Math.abs(point.y - cropY) <= Math.abs(point.y - bottom);
+  const atHandle = Math.abs(point.x - (nearLeft ? cropX : right)) <= cropHandleRadius &&
+    Math.abs(point.y - (nearTop ? cropY : bottom)) <= cropHandleRadius;
+  if (atHandle) {
+    cropDrag = {
+      id: event.pointerId, start: point, zoom,
+      anchorX: nearLeft ? right : cropX,
+      anchorY: nearTop ? bottom : cropY,
+      vectorX: nearLeft ? -cropWidth : cropWidth,
+      vectorY: nearTop ? -cropHeight : cropHeight,
+    };
+  } else {
+    if (point.x < left || point.x > left + width || point.y < top || point.y > top + height) return;
+    const inside = point.x >= cropX && point.x <= right && point.y >= cropY && point.y <= bottom;
+    cropDrag = {
+      id: event.pointerId,
+      offsetX: inside ? point.x - cropX : cropWidth / 2,
+      offsetY: inside ? point.y - cropY : cropHeight / 2,
+    };
+    dragCrop(point, layout);
+  }
+  cropPreview.setPointerCapture(event.pointerId);
+  cropPreview.classList.add('dragging');
+});
+
+cropPreview.addEventListener('pointermove', event => {
+  if (cropControl.hidden || cropDrag?.id !== event.pointerId) return;
+  const point = cropPoint(event);
+  if (cropDrag.start) resizeCrop(point, cropDrag);
+  else dragCrop(point, cropLayout());
+});
+
+cropPreview.addEventListener('lostpointercapture', event => {
+  if (cropDrag?.id !== event.pointerId) return;
+  cropDrag = null;
+  cropPreview.classList.remove('dragging');
+});
+
+cropPreview.addEventListener('keydown', event => {
+  if (!cropControl.hidden && ['+', '=', '-'].includes(event.key)) {
+    event.preventDefault();
+    const factor = event.key === '-' ? 1 / 1.1 : 1.1;
+    zoom = Math.max(1, Math.min(maxZoom, zoom * factor));
+    scheduleRender();
+    return;
+  }
+  const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (!direction || cropControl.hidden) return;
+  event.preventDefault();
+  const step = event.shiftKey ? 0.1 : 0.02;
+  moveCrop(positionX + direction[0] * step, positionY + direction[1] * step);
+});
+
+function resetCrop() {
+  zoom = 1;
+  moveCrop(0.5, 0.5);
+}
+
+function render() {
+  frame = 0;
+  byId('brightness-value').value = brightness.value;
+  updateOutputSize();
+  renderCrop();
+  if (!image) {
+    output.fillStyle = '#211d30';
+    output.fillRect(0, 0, preview.width, preview.height);
+    return;
+  }
+
+  const settings = readSettings();
+  const indices = quantize(image, settings);
+  const pixels = sampling.createImageData(sample.width, sample.height);
+  for (let i = 0; i < indices.length; i++) {
+    const [red, green, blue] = settings.palette[indices[i]];
+    const offset = i * 4;
+    pixels.data[offset] = red;
+    pixels.data[offset + 1] = green;
+    pixels.data[offset + 2] = blue;
+    pixels.data[offset + 3] = 255;
+  }
+  sampling.putImageData(pixels, 0, 0);
+  output.imageSmoothingEnabled = false;
+  output.drawImage(sample, 0, 0, sample.width * settings.step, sample.height * settings.step);
+}
+
+function scheduleRender() {
+  if (!frame) frame = requestAnimationFrame(render);
+}
+
+async function decodeImage(file) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      return await createImageBitmap(file);
+    } catch {
+      // Try the browser's image element decoder for formats it handles separately.
+    }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const element = new Image();
+    element.src = url;
+    await element.decode();
+    const still = document.createElement('canvas');
+    still.width = element.naturalWidth;
+    still.height = element.naturalHeight;
+    still.getContext('2d').drawImage(element, 0, 0);
+    return still;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function openGif(file) {
+  const decoder = new ImageDecoder({ data: await file.arrayBuffer(), type: 'image/gif' });
+  try {
+    await decoder.tracks.ready;
+    if (!decoder.tracks.selectedTrack?.frameCount) throw new Error('GIF has no frames');
+    return decoder;
+  } catch (error) {
+    decoder.close();
+    throw error;
+  }
+}
+
+async function loadImage(file) {
+  if (!file) return;
+  const id = ++loadId;
+  status.textContent = '이미지를 여는 중…';
+  download.disabled = gifDownload.disabled = true;
+  const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name);
+  let decoded;
+  let frameCount = 0;
+  try {
+    if (isGif && typeof ImageDecoder === 'function' && await ImageDecoder.isTypeSupported('image/gif')) {
+      const decoder = await openGif(file);
+      try {
+        frameCount = decoder.tracks.selectedTrack.frameCount;
+        const result = await decoder.decode({ frameIndex: 0 });
+        decoded = result.image;
+      } finally {
+        decoder.close();
+      }
+    } else {
+      decoded = await decodeImage(file);
+    }
+  } catch {
+    if (id !== loadId) return;
+    status.textContent = '이 이미지를 열 수 없어요. 정상적인 PNG, JPEG 또는 GIF 파일을 선택해 주세요.';
+    download.disabled = !image;
+    gifDownload.disabled = !gifFile;
+    return;
+  }
+  if (id !== loadId) {
+    decoded.close?.();
+    return;
+  }
+  image?.close?.();
+  image = decoded;
+  sourceSize.disabled = false;
+  gifFile = frameCount ? file : null;
+  filename = file.name.replace(/\.[^.]+$/, '') || 'image';
+  cropDrag = null;
+  cropPreview.classList.remove('dragging');
+  resetCrop();
+  const size = `${image.displayWidth ?? image.width} × ${image.displayHeight ?? image.height}`;
+  const note = frameCount ? ` · ${frameCount}프레임 · 첫 프레임 미리보기`
+    : isGif ? ' · GIF 애니메이션 저장은 Chrome 또는 Chromium에서 열어 주세요.' : '';
+  imageStatus = `${file.name} · 원본 ${size}${note}`;
+  status.textContent = imageStatus;
+  download.disabled = false;
+  gifDownload.hidden = gifDownload.disabled = !gifFile;
+  scheduleRender();
+}
+
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function expandIndices(indices, { width, height, step }, expanded) {
+  if (step === 1) return indices;
+  const columns = Math.ceil(width / step);
+  for (let y = 0; y < height; y += step) {
+    const sourceRow = (y / step) * columns;
+    const targetRow = y * width;
+    for (let x = 0; x < columns; x++) {
+      const start = targetRow + x * step;
+      expanded.fill(indices[sourceRow + x], start, Math.min(start + step, targetRow + width));
+    }
+    for (let row = 1; row < Math.min(step, height - y); row++) {
+      expanded.copyWithin(targetRow + row * width, targetRow, targetRow + width);
+    }
+  }
+  return expanded;
+}
+
+async function saveGif() {
+  if (!gifFile || gifDownload.disabled) return;
+  const id = loadId;
+  updateOutputSize();
+  const settings = readSettings();
+  const { width, height } = settings;
+  const name = `${filename}-${width}x${height}.gif`;
+  const encoder = PixsyGif.GIFEncoder();
+  const expanded = new Uint8Array(width * height);
+  let decoder;
+  gifDownload.disabled = true;
+  status.textContent = 'GIF 변환 준비 중…';
+  try {
+    decoder = await openGif(gifFile);
+    const { frameCount, repetitionCount } = decoder.tracks.selectedTrack;
+    const repeat = repetitionCount === Infinity ? 0 : repetitionCount || -1;
+    for (let index = 0; index < frameCount; index++) {
+      if (id !== loadId) return;
+      status.textContent = `GIF 변환 중 · ${index + 1} / ${frameCount} 프레임`;
+      const { image: videoFrame } = await decoder.decode({ frameIndex: index });
+      try {
+        if (id !== loadId) return;
+        const indices = quantize(videoFrame, settings);
+        encoder.writeFrame(expandIndices(indices, settings, expanded), width, height, {
+          palette: index === 0 ? settings.palette : undefined,
+          delay: (videoFrame.duration ?? 0) / 1000,
+          repeat,
+        });
+      } finally {
+        videoFrame.close();
+      }
+      // Let the browser update the progress message between groups of frames.
+      if (index % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    if (id !== loadId) return;
+    encoder.finish();
+    saveBlob(new Blob([encoder.bytesView()], { type: 'image/gif' }), name);
+    status.textContent = `${imageStatus} · GIF 저장 완료`;
+  } catch {
+    if (id === loadId) status.textContent = 'GIF를 저장할 수 없어요. 다른 GIF 파일로 다시 시도해 주세요.';
+  } finally {
+    decoder?.close();
+    if (id === loadId) gifDownload.disabled = false;
+  }
+}
+
+byId('file').addEventListener('change', event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  loadImage(file);
+});
+
+const dropzone = byId('dropzone');
+dropzone.addEventListener('dragover', event => {
+  event.preventDefault();
+  dropzone.classList.add('dragging');
+});
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragging'));
+dropzone.addEventListener('drop', event => {
+  event.preventDefault();
+  dropzone.classList.remove('dragging');
+  loadImage(event.dataTransfer.files[0]);
+});
+document.querySelector('.controls').addEventListener('input', scheduleRender);
+for (const [input, axis] of [[widthInput, 'width'], [heightInput, 'height']]) {
+  input.addEventListener('change', () => {
+    updateOutputSize();
+    input.value = preview[axis];
+    scheduleRender();
+  });
+}
+fit.addEventListener('change', resetCrop);
+byId('reset-crop').addEventListener('click', resetCrop);
+byId('default-size').addEventListener('click', () => setOutputSize(1024, 600));
+sourceSize.addEventListener('click', () => {
+  if (!image) return;
+  const width = image.displayWidth ?? image.width;
+  const height = image.displayHeight ?? image.height;
+  const scale = Math.min(1, Number(widthInput.max) / width, Number(heightInput.max) / height);
+  fit.value = 'contain';
+  resetCrop();
+  setOutputSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+});
+download.addEventListener('click', () => {
+  if (!image) return;
+  if (frame) cancelAnimationFrame(frame);
+  render();
+  const name = `${filename}-${preview.width}x${preview.height}.png`;
+  preview.toBlob(blob => {
+    if (!blob) {
+      status.textContent = 'PNG를 만들 수 없어요.';
+      return;
+    }
+    saveBlob(blob, name);
+  }, 'image/png');
+});
+gifDownload.addEventListener('click', saveGif);
+
+output.fillStyle = '#211d30';
+output.fillRect(0, 0, preview.width, preview.height);
+</script>
+</body>
+</html>

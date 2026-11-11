@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>비행 연습 · This Midge</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: #000;
+        color: #fff;
+      }
+      main {
+        position: relative;
+        width: min(100vw, calc(100dvh * 1024 / 600), 1024px);
+        aspect-ratio: 1024 / 600;
+        container-type: inline-size;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+      #scene {
+        width: 100%;
+        height: auto;
+      }
+      #sprite-layer {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      #opening {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+      }
+      #opening canvas {
+        height: 3.125cqw;
+        width: auto;
+      }
+      #caption {
+        position: absolute;
+        inset: auto 4.6875% 5%;
+        min-height: 8cqw;
+        display: grid;
+        align-content: center;
+        gap: 0.5cqw;
+        padding: 1cqw 2.3cqw;
+        background: #000;
+      }
+      #caption canvas {
+        height: 2.65cqw;
+        width: auto;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="하루살이 비행 연습" aria-describedby="controls">
+      <canvas id="scene" width="1024" height="600" aria-hidden="true"></canvas>
+      <p id="opening"><canvas aria-hidden="true"></canvas></p>
+      <section id="caption" aria-label="튜토리얼 자막" hidden></section>
+      <canvas id="sprite-layer" width="1024" height="600" aria-hidden="true"></canvas>
+      <p id="controls" class="sr-only">
+        왼쪽 휠은 왼쪽 날개, 오른쪽 휠은 오른쪽 날개를 움직입니다. 키보드에서는
+        왼쪽 방향키와 위 방향키가 왼쪽 휠, 오른쪽 방향키와 아래 방향키가 오른쪽
+        휠입니다. 방향키를 하나만 누르면 왼쪽과 아래는 반시계 방향, 위와 오른쪽은
+        시계 방향으로 회전합니다. 왼쪽과 오른쪽 방향키를
+        함께 누르면 전진하고, 위와 아래를 함께 누르면 후진합니다. 왼쪽과 아래는
+        왼쪽으로 회전하고, 위와 오른쪽은 오른쪽으로 회전합니다.
+      </p>
+      <p id="status" class="sr-only" role="status"></p>
+    </main>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script>
+      "use strict";
+
+      const introText = "나에게서 도망쳐서 나에게 도착할 수 있을까...";
+      const instructions = [
+        ["왼쪽 휠은 왼쪽 날개를 담당합니다.", "왼쪽 휠만 한번 돌려보세요."],
+        ["오른쪽 휠은 오른쪽 날개를 담당하죠.", "오른쪽 휠만 한번 돌려보세요."],
+        ["두 휠을 바깥으로 돌리면 전진하고,"],
+        ["두 휠을 안쪽으로 돌리면 후진합니다."],
+        ["행운을 빕니다."],
+      ];
+      const stage = document.getElementById("scene");
+      const context = stage.getContext("2d", { alpha: false });
+      const spriteContext = document.getElementById("sprite-layer").getContext("2d");
+      const opening = document.getElementById("opening");
+      const openingText = opening.querySelector("canvas");
+      const caption = document.getElementById("caption");
+      const status = document.getElementById("status");
+      const drawText = window.mayflyBitmapText.draw;
+      const { width, height } = stage;
+      const clover = new Image();
+      const effect = new Image();
+      const spriteScale = 0.68;
+      const trailWidth = 32;
+      const trailSpacing = 28;
+      const trailLife = 0.65; // 잔상이 사라지는 시간(초)
+      const characterTime = 200; // 한 글자당 표시 간격(ms)
+      const openingHold = 1150;
+      const introEnd = introText.length * characterTime + openingHold;
+      const practiceTime = 0.6;
+      const reversePracticeTime = 5;
+      const turnSpeed = 1.25; // radians per second
+      const cloverScale = 0.6;
+      const center = { x: 512, y: 250 };
+      const imageHeading = -Math.PI / 2;
+      const flight = {
+        ...center,
+        heading: imageHeading,
+        leftAngle: 0,
+        rightAngle: 0,
+      };
+      const keys = new Set();
+      const trail = [];
+      const arrowKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+      const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+      let wheelInput = { left: 0, right: 0, time: -Infinity };
+      let running = true;
+      let step = -1;
+      let practiced = 0;
+      let introElapsed = 0;
+      let typed = -1;
+      let lastTime;
+      let time = 0;
+      let distanceToStamp = 0;
+
+      // 각 PNG의 날개 연결점과 화면 밖 판정에 쓰는 픽셀 외곽선입니다.
+      const leftWing = {
+        image: new Image(),
+        joint: [-11, 0],
+        pivot: [243, 59],
+        hull: [
+          [1, 22], [2, 18], [4, 15], [5, 14], [11, 9], [17, 6],
+          [26, 4], [46, 1], [49, 1], [67, 2], [76, 3], [99, 6],
+          [105, 7], [130, 12], [139, 14], [164, 20], [200, 29], [214, 33],
+          [231, 39], [235, 41], [238, 43], [240, 45], [243, 53], [244, 56],
+          [244, 64], [243, 66], [229, 85], [208, 106], [190, 118], [182, 123],
+          [174, 127], [162, 132], [147, 137], [136, 140], [128, 141], [118, 142],
+          [104, 142], [96, 141], [89, 139], [83, 136], [80, 133], [8, 41],
+          [6, 38], [3, 33], [2, 31], [1, 27],
+        ],
+      };
+      const rightWing = {
+        image: new Image(),
+        joint: [11, 0],
+        pivot: [2, 58],
+        hull: [
+          [1, 55], [2, 50], [6, 45], [9, 42], [18, 38], [32, 33],
+          [35, 32], [54, 27], [70, 23], [99, 16], [118, 12], [133, 9],
+          [149, 6], [171, 3], [194, 1], [196, 1], [205, 2], [221, 4],
+          [229, 6], [232, 7], [241, 13], [242, 14], [244, 17], [246, 22],
+          [246, 24], [245, 30], [242, 37], [239, 41], [168, 132], [163, 137],
+          [160, 139], [154, 141], [148, 142], [123, 142], [116, 141], [106, 139],
+          [95, 136], [89, 134], [82, 131], [60, 120], [46, 111], [38, 105],
+          [32, 100], [19, 87], [11, 77], [3, 66], [1, 62],
+        ],
+      };
+      const body = {
+        image: new Image(),
+        joint: [0, 0],
+        pivot: [60, 116],
+        hull: [
+          [0, 219], [7, 1], [8, 0], [113, 0], [122, 221], [122, 223],
+          [121, 225], [64, 321], [60, 325], [58, 325], [57, 324], [0, 222],
+        ],
+      };
+
+      function spriteBounds() {
+        const angle = flight.heading - imageHeading;
+        const cos = Math.cos(angle) * spriteScale;
+        const sin = Math.sin(angle) * spriteScale;
+        const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+
+        function include({ hull, joint: [jx, jy], pivot: [px, py] }, wingAngle) {
+          const wingCos = Math.cos(wingAngle);
+          const wingSin = Math.sin(wingAngle);
+          for (const [x, y] of hull) {
+            const dx = jx + (x - px) * wingCos - (y - py) * wingSin;
+            const dy = jy + (x - px) * wingSin + (y - py) * wingCos;
+            const screenX = dx * cos - dy * sin;
+            const screenY = dx * sin + dy * cos;
+            bounds.left = Math.min(bounds.left, screenX);
+            bounds.right = Math.max(bounds.right, screenX);
+            bounds.top = Math.min(bounds.top, screenY);
+            bounds.bottom = Math.max(bounds.bottom, screenY);
+          }
+        }
+
+        include(body, 0);
+        include(leftWing, flight.leftAngle);
+        include(rightWing, flight.rightAngle);
+        return bounds;
+      }
+
+      function reenterFromOppositeEdge(dx, dy) {
+        if (flight.x >= 0 && flight.x <= width && flight.y >= 0 && flight.y <= height) return;
+        const bounds = spriteBounds();
+        const leftExit = dx < 0 ? -flight.x - bounds.right : 0;
+        const rightExit = dx > 0 ? flight.x + bounds.left - width : 0;
+        const topExit = dy < 0 ? -flight.y - bounds.bottom : 0;
+        const bottomExit = dy > 0 ? flight.y + bounds.top - height : 0;
+        const sideExit = Math.max(leftExit, rightExit);
+        const leftLimit = -bounds.left;
+        const rightLimit = width - bounds.right;
+
+        if (topExit > 0 || (sideExit > 0 && flight.y < 0 && dy < 0)) {
+          flight.y = height - bounds.top - Math.max(topExit, sideExit);
+          const mirroredX = width - flight.x;
+          if (dx < -Math.abs(dy) * 0.01) {
+            flight.x = clamp(mirroredX, width / 2, rightLimit);
+          } else if (dx > Math.abs(dy) * 0.01) {
+            flight.x = clamp(mirroredX, leftLimit, width / 2);
+          } else {
+            flight.x = clamp(flight.x, leftLimit, rightLimit);
+          }
+        } else if (bottomExit > 0 || (sideExit > 0 && flight.y > height && dy > 0)) {
+          flight.y = Math.max(bottomExit, sideExit) - bounds.bottom;
+          flight.x = clamp(width - flight.x, leftLimit, rightLimit);
+        } else if (leftExit > 0) {
+          flight.x = width - bounds.left - leftExit;
+        } else if (rightExit > 0) {
+          flight.x = rightExit - bounds.right;
+        }
+      }
+
+      function showStep(index) {
+        step = index;
+        practiced = 0;
+        opening.hidden = true;
+        caption.hidden = false;
+        caption.replaceChildren(
+          ...instructions[index].map((text) => {
+            const line = document.createElement("canvas");
+            line.setAttribute("aria-hidden", "true");
+            drawText(line, text);
+            return line;
+          }),
+        );
+        status.textContent = instructions[index].join(" ");
+      }
+
+      function getWheels(now) {
+        const connected =
+          now - wheelInput.time <= 160 ? wheelInput : { left: 0, right: 0 };
+        const left =
+          Number(keys.has("ArrowLeft")) - Number(keys.has("ArrowUp"));
+        const right =
+          Number(keys.has("ArrowRight")) - Number(keys.has("ArrowDown"));
+        return {
+          left: clamp(left + connected.left, -1, 1),
+          right: clamp(right + connected.right, -1, 1),
+        };
+      }
+
+      function leaveTailTrail(dx, dy) {
+        const distance = Math.hypot(dx, dy);
+        if (!distance) return;
+
+        const tailOffset = (325 - body.pivot[1]) * spriteScale;
+        const tailX = flight.x - Math.cos(flight.heading) * tailOffset;
+        const tailY = flight.y - Math.sin(flight.heading) * tailOffset;
+        while (distanceToStamp < distance) {
+          const progress = distanceToStamp / distance;
+          trail.push({
+            x: tailX + dx * progress,
+            y: tailY + dy * progress,
+            angle: flight.heading - imageHeading,
+            time,
+          });
+          distanceToStamp += trailSpacing;
+        }
+        distanceToStamp -= distance;
+      }
+
+      function updateFlight(dt, now) {
+        const { left, right } =
+          step < instructions.length - 1
+            ? getWheels(now)
+            : { left: 0, right: 0 };
+        const leftActive = Math.abs(left) > 0.12;
+        const rightActive = Math.abs(right) > 0.12;
+        const bothActive = leftActive && rightActive;
+        const thrust =
+          bothActive && Math.sign(left) === Math.sign(right)
+            ? Math.sign(left) * Math.min(Math.abs(left), Math.abs(right))
+            : 0;
+        const flutter = Math.sin(time * 34);
+        const response = Math.min(1, dt * 18);
+        flight.leftAngle +=
+          (flutter * 0.12 * (leftActive ? Math.abs(left) : 0) -
+            flight.leftAngle) *
+          response;
+        flight.rightAngle +=
+          (-flutter * 0.12 * (rightActive ? Math.abs(right) : 0) -
+            flight.rightAngle) *
+          response;
+
+        if (!thrust) distanceToStamp = 0;
+        if (thrust) {
+          const dx = Math.cos(flight.heading) * thrust * 190 * dt;
+          const dy = Math.sin(flight.heading) * thrust * 190 * dt;
+          leaveTailTrail(dx, dy);
+          flight.x += dx;
+          flight.y += dy;
+          reenterFromOppositeEdge(dx, dy);
+        } else if (bothActive) {
+          flight.heading += (right - left) * turnSpeed * dt / 2;
+        } else if (leftActive) {
+          flight.heading -= left * turnSpeed * dt;
+        } else if (rightActive) {
+          flight.heading += right * turnSpeed * dt;
+        }
+
+        if (
+          (step === 0 && leftActive && !rightActive) ||
+          (step === 1 && rightActive && !leftActive) ||
+          (step === 2 && thrust > 0) ||
+          (step === 3 && thrust < 0)
+        ) {
+          practiced += dt;
+        }
+        const requiredTime = step === 3 ? reversePracticeTime : practiceTime;
+        if (practiced >= requiredTime) showStep(step + 1);
+      }
+
+      function paintPart({ image, joint, pivot }, angle) {
+        spriteContext.save();
+        spriteContext.translate(...joint);
+        spriteContext.rotate(angle);
+        spriteContext.drawImage(image, -pivot[0], -pivot[1]);
+        spriteContext.restore();
+      }
+
+      function paintFlight() {
+        const ending = step === instructions.length - 1;
+        spriteContext.clearRect(0, 0, width, height);
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, width, height);
+        if (ending) {
+          const imageWidth = Math.round(width * cloverScale);
+          const imageHeight = Math.round(height * cloverScale);
+          context.drawImage(clover, (width - imageWidth) / 2, center.y - imageHeight / 2, imageWidth, imageHeight);
+        }
+        if (ending) return;
+
+        while (trail.length && time - trail[0].time >= trailLife) trail.shift();
+        const trailHeight = trailWidth * effect.naturalHeight / effect.naturalWidth;
+        for (const stamp of trail) {
+          spriteContext.save();
+          spriteContext.globalAlpha = 1 - (time - stamp.time) / trailLife;
+          spriteContext.translate(stamp.x, stamp.y);
+          spriteContext.rotate(stamp.angle);
+          spriteContext.drawImage(effect, -trailWidth / 2, 0, trailWidth, trailHeight);
+          spriteContext.restore();
+        }
+        paintMidge(flight.x, flight.y);
+      }
+
+      function paintMidge(x, y) {
+        spriteContext.save();
+        spriteContext.translate(x, y);
+        spriteContext.rotate(flight.heading - imageHeading);
+        spriteContext.scale(spriteScale, spriteScale);
+        paintPart(leftWing, flight.leftAngle);
+        paintPart(rightWing, flight.rightAngle);
+        paintPart(body, 0);
+        spriteContext.restore();
+      }
+
+      function tick(now) {
+        const dt =
+          lastTime === undefined ? 0 : Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        if (running && !document.hidden) {
+          time += dt;
+          if (step === -1) {
+            introElapsed += dt * 1000;
+            const count = Math.min(
+              introText.length,
+              Math.floor(introElapsed / characterTime),
+            );
+            if (count !== typed) {
+              drawText(openingText, introText.slice(0, count));
+              typed = count;
+            }
+            if (introElapsed >= introEnd) {
+              showStep(0);
+            }
+          }
+          if (step >= 0) {
+            updateFlight(dt, now);
+            paintFlight();
+          }
+        }
+        if (step < instructions.length - 1) {
+          requestAnimationFrame(tick);
+        }
+      }
+
+      window.addEventListener("keydown", (event) => {
+        if (
+          !arrowKeys.includes(event.key) ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.altKey
+        )
+          return;
+        event.preventDefault();
+        keys.add(event.key);
+      });
+      window.addEventListener("keyup", (event) => keys.delete(event.key));
+      window.addEventListener("blur", () => keys.clear());
+      document.addEventListener("visibilitychange", () => {
+        keys.clear();
+        lastTime = undefined;
+      });
+      window.addEventListener("message", (event) => {
+        if (window.parent === window || event.source !== window.parent) return;
+        const message = event.data;
+        if (
+          message?.type === "mayfly-wheel-input" &&
+          Number.isFinite(message.left) &&
+          Number.isFinite(message.right)
+        ) {
+          wheelInput = {
+            left: message.left,
+            right: message.right,
+            time: performance.now(),
+          };
+        } else if (message?.type === "mayfly-mini-state") {
+          running = message.running === true;
+          keys.clear();
+          wheelInput.time = -Infinity;
+          lastTime = undefined;
+        }
+      });
+
+      context.fillStyle = "#000";
+      context.fillRect(0, 0, width, height);
+      context.imageSmoothingEnabled = false;
+      spriteContext.imageSmoothingEnabled = false;
+      leftWing.image.src = "./assets/images/common/left_wing.png";
+      rightWing.image.src = "./assets/images/common/right_wing.png";
+      body.image.src = "./assets/images/common/midge_middle.png";
+      clover.src = "./assets/images/common/clover-1024x600.png";
+      effect.src = "./assets/images/common/effect.png";
+      Promise.all(
+        [leftWing.image, rightWing.image, body.image, clover, effect].map((image) =>
+          image.decode(),
+        ),
+      )
+        .then(() => {
+          status.textContent = introText;
+          requestAnimationFrame(tick);
+        })
+        .catch(() => {
+          const message = "튜토리얼 이미지를 불러올 수 없어요.";
+          drawText(openingText, message);
+          status.textContent = message;
+        });
+    </script>
+  </body>
+</html>

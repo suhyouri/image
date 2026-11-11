@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>이 미지 This Midge</title>
+    <style>
+      body {
+        margin: 0;
+        background: #000;
+        color: #fff;
+      }
+
+      main {
+        --pixel: min(0.0915vw, 0.156dvh);
+        position: relative;
+        min-height: 100vh;
+        min-height: 100dvh;
+      }
+
+      h1,
+      .midge,
+      .instructions {
+        position: absolute;
+        margin: 0;
+      }
+
+      h1,
+      .instructions {
+        left: 50%;
+        transform: translateX(-50%);
+      }
+
+      h1 {
+        --title-ko-size: 50;
+        --title-en-size: 50;
+        top: 15%;
+        display: grid;
+        justify-items: center;
+      }
+
+      .midge {
+        --midge-x: 50%;
+        --midge-y: 40.4%;
+        top: var(--midge-y);
+        left: var(--midge-x);
+        width: calc(36 * var(--pixel));
+        transform: translateX(-50%);
+      }
+
+      .instructions {
+        top: 66.5%;
+        display: grid;
+        justify-items: center;
+        gap: calc(14 * var(--pixel));
+      }
+
+      .instructions p {
+        margin: 0;
+      }
+
+      canvas {
+        display: block;
+        width: auto;
+        height: calc(30 * var(--pixel));
+        image-rendering: pixelated;
+      }
+
+      h1 canvas {
+        height: calc(var(--title-ko-size) * var(--pixel));
+      }
+
+      h1 [lang="en"] + canvas {
+        height: calc(var(--title-en-size) * var(--pixel));
+      }
+
+      /* The English line uses 34 square glyph cells. */
+      .instructions [lang="en"] canvas {
+        height: min(calc(15 * var(--pixel)), calc(94vw / 34));
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>
+        <span class="sr-only">이 미지 This Midge </span>
+        <canvas aria-hidden="true"></canvas>
+      </h1>
+
+      <svg
+        class="midge"
+        viewBox="0 0 9 10"
+        shape-rendering="crispEdges"
+        aria-hidden="true"
+      >
+        <path
+          fill="#ff84d3"
+          d="M5 0h1v1H5z M4 1h1v1H4z M6 1h1v1H6z M5 2h1v1H5z M5 3h1v1H5z M6 3h1v1H6z M8 3h1v1H8z M5 4h1v1H5z M0 5h1v1H0z M2 5h1v1H2z M4 5h1v1H4z M5 5h1v1H5z M6 5h1v1H6z M1 6h1v1H1z M3 6h1v1H3z M5 6h1v1H5z M7 6h1v1H7z M1 7h1v1H1z M2 7h1v1H2z M4 7h1v1H4z M6 7h1v1H6z M3 8h1v1H3z M8 9h1v1H8z"
+        />
+      </svg>
+
+      <div class="instructions">
+        <p>
+          <span class="sr-only">휠을 돌려 게임을 시작하세요.</span
+          ><canvas aria-hidden="true"></canvas>
+        </p>
+        <p lang="en">
+          <span class="sr-only">Turn the wheels to start the game.</span
+          ><canvas aria-hidden="true"></canvas>
+        </p>
+      </div>
+    </main>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script>
+      "use strict";
+
+      for (const canvas of document.querySelectorAll("canvas")) {
+        window.mayflyBitmapText.draw(
+          canvas,
+          canvas.previousElementSibling.textContent,
+        );
+      }
+    </script>
+  </body>
+</html>

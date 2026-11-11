@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>엔딩 · This Midge</title>
+    <link rel="stylesheet" href="./assets/main/chapter-captions.css" />
+    <style>
+      body {
+        display: grid;
+        place-items: center;
+      }
+      #ending-screen {
+        position: relative;
+        width: min(1024px, 100vw, calc(100dvh * 1024 / 600));
+        aspect-ratio: 1024 / 600;
+        container-type: inline-size;
+        overflow: hidden;
+      }
+      #letter {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 76%;
+        object-fit: contain;
+        image-rendering: pixelated;
+      }
+      #subtitles canvas {
+        height: calc(26 * 100cqw / 1024);
+        transform: skewX(-12deg);
+      }
+      #credit-screen {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: calc(16 * 100cqw / 1024);
+      }
+      #credit-screen[hidden] {
+        display: none;
+      }
+      #credits {
+        position: static;
+        gap: calc(6 * 100cqw / 1024);
+      }
+      #credits canvas {
+        --credits-font-size: 35; /* 1024 × 600 기준 글자 크기(px) */
+        height: calc(var(--credits-font-size) * 100cqw / 1024);
+      }
+      #credit-midge {
+        --sprite-pixel: calc(15cqw / 1024);
+        position: relative;
+        width: 0;
+        height: calc(326 * var(--sprite-pixel));
+        outline: none;
+      }
+      #credit-midge img {
+        position: absolute;
+        height: auto;
+        image-rendering: pixelated;
+      }
+      #credit-left-wing {
+        left: calc(-254 * var(--sprite-pixel));
+        top: calc(57 * var(--sprite-pixel));
+        width: calc(245 * var(--sprite-pixel));
+        transform-origin: calc(243 * var(--sprite-pixel))
+          calc(59 * var(--sprite-pixel));
+        --flap-angle: -12deg;
+      }
+      #credit-right-wing {
+        left: calc(9 * var(--sprite-pixel));
+        top: calc(58 * var(--sprite-pixel));
+        width: calc(247 * var(--sprite-pixel));
+        transform-origin: calc(2 * var(--sprite-pixel))
+          calc(58 * var(--sprite-pixel));
+        --flap-angle: 12deg;
+      }
+      #credit-midge-body {
+        left: calc(-60 * var(--sprite-pixel));
+        top: 0;
+        width: calc(122 * var(--sprite-pixel));
+      }
+      #credit-midge .flapping {
+        animation: credit-wing-flap 180ms ease-in-out infinite alternate;
+      }
+      @keyframes credit-wing-flap {
+        to {
+          transform: rotate(var(--flap-angle));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #credit-midge .flapping {
+          animation: none;
+          transform: rotate(var(--flap-angle));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="ending-screen" aria-label="엔딩">
+      <img id="letter" src="./assets/images/common/letter.png" alt="" hidden />
+      <div id="subtitles" class="caption" role="status" hidden></div>
+      <div id="credit-screen" hidden>
+        <div
+          id="credit-midge"
+          role="img"
+          aria-label="방향키로 날개를 움직이는 하루살이"
+          tabindex="-1"
+        >
+          <img id="credit-left-wing" src="./assets/images/common/left_wing.png" alt="" />
+          <img id="credit-right-wing" src="./assets/images/common/right_wing.png" alt="" />
+          <img id="credit-midge-body" src="./assets/images/common/midge_middle.png" alt="" />
+        </div>
+        <section id="credits" class="caption" aria-label="크레딧"></section>
+      </div>
+    </main>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script>
+      const captionWidth = 30; // 30
+      const characterDelayMs = 180; // 180
+      const captionPauseMs = 500; // 500
+      const creditsPauseMs = 5000; // 5000
+      const captions = [
+        "이봐, 우리는 무조건, 100퍼센트 진다.",
+        "자, 이걸 아는데도 기권하지 않고 링에 올라간다면",
+        "어떻게 될까?",
+        "싸움에서 질 것을 뻔히 알면서도",
+        "포기하지 않는다면?",
+        // "나는 장애가 어떤 식으로 찾아오든",
+        // "조만간 모든 사람들에게 도착할 것이라는",
+        // "장애인 공동체 사람들의 예고에 동의한다.",
+      ];
+      const creditLines = [
+        "기획 및 설계: 서유리",
+        "금속구조물: 서일 ENG",
+        "분체도장: 금성특수칠",
+        "목재구조물: 진일퍼니처",
+        "설치도움: 최시우",
+        "인용출처: 요하나 헤드바",
+        "<우리가 언제 죽을지,",
+        "어떻게 들려줄까(2025)>",
+      ];
+      const letter = document.getElementById("letter");
+      const subtitles = document.getElementById("subtitles");
+      const credits = document.getElementById("credits");
+      const creditScreen = document.getElementById("credit-screen");
+      const midge = document.getElementById("credit-midge");
+      const leftWing = document.getElementById("credit-left-wing");
+      const rightWing = document.getElementById("credit-right-wing");
+      const wingKeys = new Map([
+        ["ArrowLeft", leftWing],
+        ["ArrowUp", leftWing],
+        ["ArrowRight", rightWing],
+        ["ArrowDown", rightWing],
+      ]);
+      const pressedKeys = new Set();
+      const origin = location.protocol === "file:" ? "*" : location.origin;
+      const letterReady = letter.decode().then(
+        () => true,
+        () => false,
+      );
+      const hold = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      function updateWings() {
+        const activeWings = new Set(
+          [...pressedKeys].map((key) => wingKeys.get(key)),
+        );
+        leftWing.classList.toggle("flapping", activeWings.has(leftWing));
+        rightWing.classList.toggle("flapping", activeWings.has(rightWing));
+      }
+
+      window.addEventListener("keydown", (event) => {
+        if (
+          creditScreen.hidden ||
+          !wingKeys.has(event.key) ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey
+        )
+          return;
+        event.preventDefault();
+        pressedKeys.add(event.key);
+        updateWings();
+      });
+      window.addEventListener("keyup", (event) => {
+        if (pressedKeys.delete(event.key)) updateWings();
+      });
+      window.addEventListener("blur", () => {
+        pressedKeys.clear();
+        updateWings();
+      });
+
+      function wrapCaption(text) {
+        const lines = [];
+        let line = "";
+        for (const word of text.split(" ")) {
+          const next = line ? line + " " + word : word;
+          if (line && next.length > captionWidth) {
+            lines.push(line);
+            line = word;
+          } else {
+            line = next;
+          }
+        }
+        lines.push(line);
+        return lines;
+      }
+
+      function typeLines(element, lines) {
+        element.setAttribute("aria-label", lines.join("\n"));
+        const parts = lines.map((text) => {
+          const canvas = document.createElement("canvas");
+          canvas.setAttribute("aria-hidden", "true");
+          return [canvas, text];
+        });
+        element.replaceChildren(...parts.map(([canvas]) => canvas));
+        return new Promise((resolve) =>
+          window.mayflyBitmapText.type(parts, resolve, characterDelayMs),
+        );
+      }
+
+      async function playEnding() {
+        letter.hidden = !(await letterReady);
+        subtitles.hidden = false;
+        for (const text of captions) {
+          for (const line of wrapCaption(text)) {
+            await typeLines(subtitles, [line]);
+            await hold(captionPauseMs);
+          }
+        }
+
+        subtitles.hidden = true;
+        letter.hidden = true;
+        creditScreen.hidden = false;
+        midge.focus({ preventScroll: true });
+        await typeLines(credits, creditLines);
+        await hold(creditsPauseMs);
+        if (window.parent !== window) {
+          window.parent.postMessage(
+            { type: "mayfly-chapter-transition-ended" },
+            origin,
+          );
+        }
+      }
+
+      if (window.parent === window) {
+        playEnding();
+      } else {
+        function start(event) {
+          if (
+            event.source !== window.parent ||
+            event.data?.type !== "mayfly-chapter-captions-start"
+          )
+            return;
+          window.removeEventListener("message", start);
+          playEnding();
+        }
+        window.addEventListener("message", start);
+        window.parent.postMessage(
+          { type: "mayfly-chapter-transition-ready" },
+          origin,
+        );
+      }
+    </script>
+  </body>
+</html>

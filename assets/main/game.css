@@ -1,0 +1,155 @@
+:root { color-scheme: light; background: #101010; }
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #101010; }
+body { display: grid; place-items: center; }
+#display-frame { position: relative; width: 1024px; height: 600px; overflow: hidden; }
+#screen { position: relative; width: 1024px; height: 600px; overflow: hidden; transform-origin: top left; }
+#viewport { position: absolute; inset: 0; overflow: hidden; background: #fff; }
+#paper { position: absolute; top: 0; left: 0; width: 8000px; height: 8000px; background: radial-gradient(circle 3000px at center, #000 0% 25%, #555 25% 50%, #aaa 50% 75%, #fff 75% 100%); transform-origin: 0 0; will-change: transform; }
+#mayfly { position: absolute; top: 0; left: 0; width: 64px; height: 64px; transform-origin: 50% 50%; will-change: transform; }
+#sprite { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+#flight-trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; image-rendering: pixelated; }
+
+
+#wind-panel { position: absolute; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 2; color: #ff84d3; font: 12px/1.5 system-ui, sans-serif; }
+#wind-connect { display: grid; place-items: center; width: 52px; height: 52px; padding: 6px; border: 1px solid #ff84d370; border-radius: 50%; background: #151515ed; color: inherit; cursor: pointer; box-shadow: 0 2px 12px #0003; transition: background .15s, border-color .15s; }
+#wind-connect svg { display: block; width: 36px; height: 36px; }
+#wind-connect:hover { background: #30212b; border-color: #ff84d3; }
+#wind-connect:disabled { opacity: .5; cursor: wait; }
+#wind-connect:focus-visible { outline: 2px solid #ff84d3; outline-offset: 4px; }
+#wind-status, #wind-credit { position: absolute; left: 50%; width: min(290px, calc(100vw - 32px)); transform: translateX(-50%); padding: 10px 12px; margin: 0; background: #191919f5; color: #eee; visibility: hidden; opacity: 0; transition: opacity .15s; }
+#wind-status { bottom: 94px; border-radius: 8px 8px 0 0; }
+#wind-credit { bottom: 62px; min-height: 32px; border-radius: 0 0 8px 8px; color: #aaa; font-size: 10px; }
+#wind-panel:hover #wind-status, #wind-panel:hover #wind-credit, #wind-panel:focus-within #wind-status, #wind-panel:focus-within #wind-credit { visibility: visible; opacity: 1; }
+#wind-panel a { color: inherit; }
+
+#discoveries { position: absolute; inset: 0; }
+.discovery { position: absolute; width: 40px; height: 40px; transform: translate(-50%, -50%); padding: 0; border: 0; background: transparent; cursor: pointer; }
+.discovery::before { content: ""; position: absolute; inset: 0; width: 4px; height: 4px; margin: auto; background: #fff; animation: pixel-blink .8s step-end infinite; animation-delay: var(--twinkle-delay); }
+.discovery.visited { visibility: hidden; }
+.discovery:focus-visible { outline: 1px dashed #fff; outline-offset: -8px; }
+@keyframes pixel-blink { 50% { background: #000; } }
+.discovery[data-kind="scene"]::before {
+  color: #ffe34d;
+  background: currentColor;
+  animation-name: scene-sparkle;
+}
+@keyframes scene-sparkle {
+  0%, 100% { box-shadow: none; }
+  50% { box-shadow: -4px -4px currentColor, 4px -4px currentColor, -4px 4px currentColor, 4px 4px currentColor; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .discovery::before, .discovery[data-kind="scene"]::before { animation: none; }
+  .discovery[data-stage="4"]::before { background: #000; }
+}
+#dialogue { --dialogue-tail: 16px; position: absolute; z-index: 5; width: 318px; padding: 18px 24px; color: #000; outline: none; }
+#dialogue::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 calc(-1 * var(--dialogue-tail));
+  background: #fff;
+  clip-path: polygon(
+    3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px,
+    100% calc(100% - 19px), calc(100% - 3px) calc(100% - 19px),
+    calc(100% - 3px) calc(100% - 16px), calc(50% + 14px) calc(100% - 16px),
+    calc(50% + 14px) calc(100% - 12px), calc(50% + 10px) calc(100% - 12px),
+    calc(50% + 10px) calc(100% - 8px), calc(50% + 6px) calc(100% - 8px),
+    calc(50% + 6px) calc(100% - 4px), calc(50% + 2px) calc(100% - 4px),
+    calc(50% + 2px) 100%, calc(50% - 2px) 100%,
+    calc(50% - 2px) calc(100% - 4px), calc(50% - 6px) calc(100% - 4px),
+    calc(50% - 6px) calc(100% - 8px), calc(50% - 10px) calc(100% - 8px),
+    calc(50% - 10px) calc(100% - 12px), calc(50% - 14px) calc(100% - 12px),
+    calc(50% - 14px) calc(100% - 16px), 3px calc(100% - 16px),
+    3px calc(100% - 19px), 0 calc(100% - 19px), 0 3px, 3px 3px
+  );
+}
+#dialogue.below::before { inset: calc(-1 * var(--dialogue-tail)) 0 0; transform: scaleY(-1); }
+#dialogue:not([hidden]) {
+  transform-origin: 50% calc(100% + var(--dialogue-tail));
+  animation: dialogue-grow 200ms steps(5, end);
+}
+#dialogue.below:not([hidden]) { transform-origin: 50% calc(-1 * var(--dialogue-tail)); }
+@keyframes dialogue-grow { from { transform: scale(.25); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  #dialogue:not([hidden]) { animation: none; }
+}
+#dialogue[hidden], #transition-overlay[hidden], #opening[hidden], #chapter-transition[hidden] { display: none; }
+#dialogue-line { display: grid; grid-template-rows: repeat(2, 40px); }
+#dialogue-line > * { display: flex; align-items: center; }
+#dialogue-line canvas { display: block; height: 27px; width: auto; filter: invert(1) drop-shadow(1px 0 #000); image-rendering: pixelated; }
+#dialogue-line sup { align-items: start; }
+
+#opening, #chapter-transition { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 12; background: #000; border: 0; }
+#opening-pixel { position: absolute; left: 90%; top: 82%; width: 4px; height: 4px; background: #ff84d3; }
+#opening img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+#opening-caption { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); margin: 0; padding: 12px 20px; background: #000; }
+#opening-caption canvas { display: block; width: auto; height: 24px; image-rendering: pixelated; }
+#opening-caption.chapter-title { top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+#opening-caption.chapter-title canvas { height: 32px; }
+
+.dialogue-open #wind-panel { visibility: hidden; }
+#transition-overlay { position: absolute; inset: 0; z-index: 10; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: auto; }
+#transition-overlay.opening-blink { z-index: 13; }
+#chapter-transition:not([hidden]) ~ #transition-overlay { z-index: 13; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+#stage-background { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
+
+#site-title { position: absolute; top: 20px; right: 24px; z-index: 2; margin: 0; line-height: 0; pointer-events: none; mix-blend-mode: difference; }
+#title-pixels { display: block; height: 18px; width: auto; image-rendering: pixelated; }
+
+#life-hud { position:absolute; left:20px; top:50%; transform:translateY(-50%); z-index:2; height:min(58%, 576px); pointer-events:none; }
+#life-meter { display:block; width:12px; height:100%; border:1px solid #fff; border-radius:6px; outline:1px solid #000; image-rendering:pixelated; }
+
+#life-effects { position:absolute; top:0; left:0; z-index:1; pointer-events:none; }
+
+/* life-effects is anchored at insect center + (40, -24). */
+.respawn-message { position:absolute; left:-40px; top:68px; transform:translateX(-50%); height:18px; width:auto; image-rendering:pixelated; pointer-events:none; filter:drop-shadow(1px 1px 0 #000); animation:respawn-message-fade 5s linear forwards; }
+@keyframes respawn-message-fade { 0%,90% { opacity:1; } 100% { opacity:0; } }
+
+#minigame-overlay { position:absolute; inset:0; z-index:10; background:#fff; }
+#minigame-overlay[hidden] { display:none; }
+#minigame-frame { display:block; width:100%; height:100%; border:0; background:#fff; }
+
+#game-controls { position:absolute; left:24px; bottom:max(20px,env(safe-area-inset-bottom)); z-index:9; display:flex; align-items:center; gap:12px; }
+#game-controls #wind-panel { position:relative; left:auto; bottom:auto; transform:none; }
+#game-controls #wind-status,#game-controls #wind-credit { left:0; transform:none; }
+#home-button { display:grid; place-items:center; width:52px; height:52px; padding:8px; border:1px solid #ff84d370; border-radius:50%; background:#151515ed; color:#ff84d3; cursor:pointer; }
+#home-button svg { width:32px; height:32px; }
+#home-button:hover { background:#30212b; border-color:#ff84d3; }
+#home-button:focus-visible { outline:2px solid #ff84d3; outline-offset:4px; }
+#home-screen { position:absolute; inset:0; z-index:8; background:#000; color:#fff; }
+#home-screen[hidden] { display:none; }
+#home-title { position:absolute; top:16%; left:50%; transform:translateX(-50%); margin:0; line-height:0; }
+#home-title-pixels { display:block; height:36px; width:auto; image-rendering:pixelated; }
+#home-sprite { position:absolute; left:50%; top:50%; transform:translateX(-50%); width:64px; height:64px; image-rendering:pixelated; }
+#home-instructions { position:absolute; top:66.333333%; left:0; right:0; display:flex; flex-direction:column; align-items:center; gap:16px; }
+#home-instructions p { margin:0; line-height:0; }
+#home-instructions canvas { display:block; height:18px; width:auto; image-rendering:pixelated; }
+.home-waiting #game-controls,.home-waiting #life-hud,.home-waiting #site-title { visibility:hidden; }
+
+/* Navigation colors: white Home and wind. */
+#home-button { color:#fff; border-color:#ffffff70; }
+#home-button:hover { background:#282828; border-color:#fff; }
+#home-button:focus-visible { outline-color:#fff; }
+#game-controls #wind-panel { color:#fff; }
+#wind-connect { border-color:#ffffff70; }
+#wind-connect:hover { background:#282828; border-color:#fff; }
+#wind-connect:focus-visible { outline-color:#fff; }
+
+/* Hidden exhibition controls; the transparent corner remains above the minigame. */
+#wheel-controller { position:absolute; right:24px; bottom:20px; z-index:9; color:#fff; font:12px/1.5 system-ui,"Noto Sans CJK KR","Apple SD Gothic Neo",sans-serif; }
+#wheel-controller summary { padding:8px 12px; border:1px solid #ffffff70; border-radius:6px; background:#151515ed; cursor:pointer; }
+#wheel-controller[open] { width:280px; }
+.wheel-settings { padding:12px; margin-top:6px; border:1px solid #ffffff70; border-radius:6px; background:#151515f5; }
+.wheel-settings p { margin:8px 0; }
+.wheel-settings label { display:block; margin:8px 0; }
+.wheel-settings button,.wheel-settings select { padding:5px 8px; color:#fff; background:#282828; border:1px solid #777; border-radius:4px; font:inherit; }
+.wheel-settings button { cursor:pointer; }
+.wheel-settings button:disabled { opacity:.5; cursor:default; }
+#wheel-angles { font-variant-numeric:tabular-nums; }
+.wheel-help { color:#bbb; }
+
+#wheel-controller[hidden], #wheel-admin-trigger[hidden] { display:none; }
+#wheel-admin-trigger { position:absolute; right:0; bottom:0; width:64px; height:64px; z-index:11; touch-action:none; }

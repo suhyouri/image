@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>야외운동기구 하러가기 · This Midge</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: #000;
+      }
+      main {
+        position: relative;
+        width: min(100vw, calc(100dvh * 1024 / 600), 1024px);
+        aspect-ratio: 1024 / 600;
+        container-type: inline-size;
+      }
+      #scene {
+        display: block;
+        width: 100%;
+        height: auto;
+        background: #fff;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #scene:focus-visible {
+        outline: 2px solid #ff7a18;
+        outline-offset: -2px;
+      }
+      #caption {
+        position: absolute;
+        left: 50%;
+        bottom: 6%;
+        transform: translateX(-50%);
+        display: grid;
+        justify-items: center;
+        gap: 0.7cqw;
+        padding: 1.4cqw 2.3cqw;
+        background: #2b170d;
+        color: #fff;
+        text-align: center;
+      }
+      #caption.centered {
+        top: 50%;
+        bottom: auto;
+        transform: translate(-50%, -50%);
+      }
+      #caption canvas {
+        display: block;
+        height: 3.515625cqw;
+        width: auto;
+        image-rendering: pixelated;
+      }
+      #caption-hint {
+        margin: 0;
+        font:
+          clamp(10px, 1.45cqw, 15px)/1.4 system-ui,
+          sans-serif;
+        white-space: nowrap;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <filter id="photo-orange" color-interpolation-filters="sRGB">
+        <feColorMatrix
+          type="matrix"
+          values="
+      0        0 0 0 1
+      0.521569 0 0 0 0.478431
+      0.905882 0 0 0 0.094118
+      0        0 0 1 0"
+        />
+      </filter>
+    </svg>
+    <main aria-labelledby="title" aria-describedby="controls">
+      <h1 id="title" class="sr-only">야외운동기구 하러가기</h1>
+      <canvas
+        id="scene"
+        width="1024"
+        height="600"
+        tabindex="0"
+        aria-label="안내문 사이를 내려가는 휠"
+      ></canvas>
+      <div id="caption">
+        <canvas id="caption-text" aria-hidden="true"></canvas>
+        <p id="caption-hint" hidden></p>
+      </div>
+      <p id="controls" class="sr-only">
+        휠을 돌리거나 왼쪽·오른쪽 방향키를 눌러 이동합니다. 흰 블록 위를 굴러
+        글자를 드러내고, 블록 끝에서 아래로 내려가세요. Space나 위 방향키를
+        누르거나 양쪽 휠을 동시에 돌리면 점프합니다.
+      </p>
+      <p id="status" class="sr-only" role="status"></p>
+      <div id="manual" class="sr-only" aria-label="어깨유연성운동 안내문">
+        <!-- data-col="1"~"12": 가로 시작 칸 / data-row="1"부터: 세로 줄 번호.
+             아무 값도 없는 단어는 앞 단어 뒤에 이어집니다. <br>은 한 줄 내립니다. -->
+        <p>
+          <span data-col="1" data-row="1">사용요령을</span>
+          <span data-col="3" data-row="2">충분히</span>
+          <span data-col="4" data-row="3">숙지</span>
+          <span data-col="5" data-row="4">후</span>
+          <span data-col="6" data-row="5">사용바랍니다</span>
+          <span data-col="4" data-row="6">어깨유연성운동</span>
+          <span data-col="5" data-row="7">기구유형:</span>
+          <span data-col="4" data-row="8">상체운동기구</span>
+          <span data-col="5" data-row="9">사용요령(1)</span>
+          <span data-col="9" data-row="10">기구</span>
+          <span data-col="8" data-row="11">앞에</span>
+          <span data-col="7" data-row="12">서서</span>
+          <span data-col="6" data-row="13">두손으로</span>
+          <span data-col="5" data-row="14">회전판</span>
+          <span data-col="4" data-row="15">위의</span>
+          <span data-col="5" data-row="16">손잡이를</span>
+          <span data-col="6" data-row="17">잡아</span>
+          <span data-col="7" data-row="18">시계방향</span>
+          <span data-col="8" data-row="19">혹은</span>
+          <span data-col="9" data-row="20">반대</span>
+          <span data-col="10" data-row="21">방향으로</span>
+          <span data-col="11" data-row="22">돌린다.</span>
+          <span data-col="10" data-row="23">열손가락으로</span>
+          <span data-col="9" data-row="24">손잡이를</span>
+          <span data-col="8" data-row="25">잡아</span>
+          <span data-col="7" data-row="26">회전하면서</span>
+          <span data-col="6" data-row="27">손가락</span>
+          <span data-col="5" data-row="28">운동을</span>
+          <span data-col="6" data-row="29">할</span>
+          <span data-col="7" data-row="30">수</span>
+          <span data-col="8" data-row="31">있다.</span>
+          <span data-col="8" data-row="32">사용요령(2)</span>
+          <span data-col="7" data-row="33">손가락</span>
+          <span data-col="6" data-row="34">끝으로</span>
+          <span data-col="5" data-row="35">손잡이를</span>
+          <span data-col="4" data-row="36">잡고</span>
+          <span data-col="3" data-row="37">돌려</span>
+          <span data-col="2" data-row="38">손가락에</span>
+          <span data-col="3" data-row="39">촉진</span>
+          <span data-col="4" data-row="40">작용한다.</span>
+          <span data-col="6" data-row="41">이</span>
+          <span data-col="6" data-row="42">작용은</span>
+          <span data-col="7" data-row="43">뇌를</span>
+          <span data-col="6" data-row="44">단련하고</span>
+          <span data-col="5" data-row="45">대뇌의</span>
+          <span data-col="4" data-row="46">노화를</span>
+          <span data-col="3" data-row="47">막는다.</span>
+          <span data-col="2" data-row="48">운동량: </span>
+          <span data-col="1" data-row="49">매차</span>
+          <span data-col="1" data-row="50">1~3회</span>
+          <span data-col="2" data-row="51">운동</span>
+          <span data-col="3" data-row="52">1회마다</span>
+          <span data-col="4" data-row="53">10~20회</span>
+          <span data-col="3" data-row="54">정도</span>
+          <span data-col="4" data-row="55">운동효과</span>
+          <span data-col="5" data-row="56">어깨관절의</span>
+          <span data-col="6" data-row="57">움추리고</span>
+          <span data-col="7" data-row="58">펼침,</span>
+          <span data-col="8" data-row="59">회전</span>
+          <span data-col="9" data-row="60">활동을</span>
+          <span data-col="8" data-row="61">위해</span>
+          <span data-col="7" data-row="62">설계</span>
+          <span data-col="6" data-row="63">되어</span>
+          <span data-col="5" data-row="64">있다.</span>
+          <span data-col="4" data-row="65">손가락</span>
+          <span data-col="5" data-row="66">활동을</span>
+          <span data-col="6" data-row="67">통해</span>
+          <span data-col="7" data-row="68">대뇌의</span>
+          <span data-col="7" data-row="69">신경을</span>
+          <span data-col="7" data-row="70">풀어주고</span>
+          <span data-col="8" data-row="71">머리를</span>
+          <span data-col="9" data-row="72">맑게</span>
+          <span data-col="10" data-row="73">해준다.</span>
+          <span data-col="11" data-row="74">어깨결림과</span>
+          <span data-col="12" data-row="75">어깨,</span>
+          <span data-col="11" data-row="76">팔꿈치</span>
+          <span data-col="10" data-row="77">관절의</span>
+          <span data-col="9" data-row="78">통증</span>
+          <span data-col="9" data-row="79">해소에도</span>
+          <span data-col="8" data-row="80">도움을</span>
+          <span data-col="7" data-row="81">준다.</span>
+          <span data-col="6" data-row="82">특히</span>
+          <span data-col="5" data-row="83">오십견</span>
+          <span data-col="4" data-row="84">예방운동에</span>
+          <span data-col="5" data-row="85">효능이</span>
+          <span data-col="6" data-row="86">있다.</span>
+        </p>
+      </div>
+    </main>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script src="./assets/main/scene-session.js"></script>
+    <script>
+      "use strict";
+
+      const stage = document.getElementById("scene");
+      const context = stage.getContext("2d", { alpha: false });
+      const caption = document.getElementById("caption");
+      const captionText = document.getElementById("caption-text");
+      const captionHint = document.getElementById("caption-hint");
+      const status = document.getElementById("status");
+      const { width, height } = stage;
+      const drawText = window.mayflyBitmapText.draw;
+      const showIntroPhotos = true;
+      const slideNames = ["01", "02-0", "02-1", "02-2", "03", "04", "05", "00"];
+      const slideDuration = 2;
+      const testStartRow = 1; // 테스트할 때 시작 줄 번호를 지정합니다.
+
+      const wheelScale = 2; // Bitsy 'ㅇ'의 확대 배율
+      const radius = wheelScale * 5.25;
+      const wheelVisualRadius = Math.hypot(4.5, 5) * wheelScale + 4;
+      const margin = 40;
+
+      // 안내문 설정
+      const textLeft = 40;
+      const columnCount = 12;
+      const glyphSize = 24;
+      const maxLineLength = 32; //자동 줄바꿈 전 최대글자수
+      const wordSpacing = 1; // 단어사이
+      const rowSpacing = 60; //줄간격
+      const textColor = "#b84900";
+      const blockPadding = 4;
+      const blockHeight = glyphSize + 2 * blockPadding;
+
+      // 게임 속도 (px/s)
+      const scrollSpeed = 50;
+      const dropSpeed = 153; // ㅇ의 속도
+      const rollSpeed = 100; //
+      const jumpSpeed = 330;
+
+      const wordGap = " ".repeat(wordSpacing);
+      const keys = new Set();
+      const wheel = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, grounded: false };
+      let jumpQueued = false;
+      let wheelJumpHeld = false;
+      let external = { left: 0, right: 0, until: -Infinity };
+      let scrollInput = { direction: 0, until: -Infinity };
+      let parentRunning = true;
+      let slides;
+      let handle;
+      let phase = "loading";
+      let elapsed = 0;
+      let slideIndex = -1;
+      let camera = 0;
+      let lastTime;
+
+      function makeTextArt(text, color) {
+        const art = document.createElement("canvas");
+        drawText(art, text);
+        const brush = art.getContext("2d");
+        brush.globalCompositeOperation = "source-in";
+        brush.fillStyle = color;
+        brush.fillRect(0, 0, art.width, art.height);
+        return art;
+      }
+
+      function makeLevel() {
+        const runs = [];
+        const rightEdge = width - margin;
+        const columnWidth = (rightEdge - textLeft) / columnCount;
+        let rowNumber = 1;
+
+        function overlaps(x, length, currentRun) {
+          return runs.some(
+            (other) =>
+              other !== currentRun &&
+              other.rowNumber === rowNumber &&
+              x < other.x + other.text.length * glyphSize &&
+              x + length > other.x,
+          );
+        }
+
+        const blocks = document.getElementById("manual").children;
+        for (const block of blocks) {
+          let run = null;
+          for (const token of block.children) {
+            if (token.tagName === "BR") {
+              rowNumber++;
+              run = null;
+              continue;
+            }
+            const word = token.textContent.trim();
+            if (token.tagName !== "SPAN" || !word) continue;
+
+            const requestedRow = Number(token.dataset.row);
+            const requestedColumn = Number(token.dataset.col);
+            const hasRow =
+              Number.isSafeInteger(requestedRow) && requestedRow >= 1;
+            const hasColumn =
+              Number.isInteger(requestedColumn) &&
+              requestedColumn >= 1 &&
+              requestedColumn <= columnCount;
+            if (hasRow) rowNumber = requestedRow;
+            if (hasRow || hasColumn) run = null;
+
+            if (run) {
+              const text = run.text + wordGap + word;
+              const length = text.length * glyphSize;
+              if (
+                text.length <= maxLineLength &&
+                run.x + length <= rightEdge &&
+                !overlaps(run.x, length, run)
+              ) {
+                run.text = text;
+                continue;
+              }
+              rowNumber++;
+            }
+
+            const column = hasColumn ? requestedColumn : 1;
+            const columnX = Math.round(textLeft + (column - 1) * columnWidth);
+            const length = word.length * glyphSize;
+            const x = Math.max(textLeft, Math.min(columnX, rightEdge - length));
+            while (overlaps(x, length, null)) rowNumber++;
+            run = { rowNumber, x, text: word };
+            runs.push(run);
+          }
+          rowNumber++;
+        }
+
+        runs.sort((a, b) => a.rowNumber - b.rowNumber || a.x - b.x);
+        const activeRuns = runs.filter(
+          ({ rowNumber }) => rowNumber >= testStartRow,
+        );
+        const rows = activeRuns.map(({ rowNumber, x, text }) => {
+          const art = makeTextArt(text, textColor);
+          return {
+            y: height + (rowNumber - 1) * rowSpacing,
+            x,
+            text,
+            art,
+            length: text.length * glyphSize,
+            revealed: new Uint8Array(text.length),
+          };
+        });
+        return { rows };
+      }
+
+      const level = makeLevel();
+      const wheelArt = makeTextArt("ㅇ", "#fff");
+
+      function showCaption(text, hint = "", centered = false) {
+        caption.hidden = !text;
+        caption.classList.toggle("centered", phase === "intro" || centered);
+        if (!text) return;
+        drawText(captionText, text);
+        captionHint.textContent = hint;
+        captionHint.hidden = !hint;
+        status.textContent = [text, hint].filter(Boolean).join(" ");
+      }
+
+      function paintSlide(index) {
+        if (index === slideIndex) return;
+        slideIndex = index;
+        context.drawImage(slides[index], 0, 0);
+        showCaption(index === 0 ? "야외운동기구 하러가기" : "");
+      }
+
+      function showHandle() {
+        phase = "ready";
+        context.drawImage(handle, 0, 0);
+        showCaption("휠을 돌려 시작하세요.");
+      }
+
+      function startRun() {
+        const testBlock = testStartRow > 1 ? level.rows[0] : undefined;
+        camera = testBlock ? testBlock.y - height : 0;
+        for (const row of level.rows) row.revealed.fill(0);
+        Object.assign(wheel, {
+          x: testBlock
+            ? testBlock.x + Math.min(radius, testBlock.length / 2)
+            : margin,
+          y: camera + height - radius - 24,
+          vx: 0,
+          vy: 0,
+          angle: 0,
+          grounded: false,
+        });
+        jumpQueued = false;
+        phase = "playing";
+        showCaption("");
+        status.textContent = "운동 시작";
+        stage.focus({ preventScroll: true });
+      }
+
+      function paintWheel() {
+        context.save();
+        context.translate(Math.round(wheel.x), Math.round(wheel.y - camera));
+        context.rotate(wheel.angle);
+        context.scale(wheelScale, wheelScale);
+        // Align the center of the glyph's ink with the rotation origin.
+        context.drawImage(wheelArt, -8.5, -9);
+        context.restore();
+      }
+
+      function paintGame() {
+        context.drawImage(handle, 0, 0);
+        context.fillStyle = "#fff";
+        for (const row of level.rows) {
+          const y = Math.round(row.y - camera);
+          if (y < -blockHeight || y > height) continue;
+          context.fillRect(row.x, y, row.length, blockHeight);
+          const cellWidth = row.art.width / row.revealed.length;
+          for (let index = 0; index < row.revealed.length; index++) {
+            if (!row.revealed[index]) continue;
+            context.drawImage(
+              row.art,
+              index * cellWidth,
+              0,
+              cellWidth,
+              row.art.height,
+              row.x + index * glyphSize,
+              y + blockPadding,
+              glyphSize,
+              glyphSize,
+            );
+          }
+        }
+        context.save();
+        context.shadowColor = "rgba(43, 23, 13, .9)";
+        context.shadowBlur = 3;
+        context.shadowOffsetY = 1;
+        paintWheel();
+        context.restore();
+      }
+
+      function revealAlong(row, from, to) {
+        const left = Math.max(
+          0,
+          Math.floor((Math.min(from, to) - radius - row.x) / glyphSize),
+        );
+        const right = Math.min(
+          row.revealed.length,
+          Math.ceil((Math.max(from, to) + radius - row.x) / glyphSize),
+        );
+        if (left < right) row.revealed.fill(1, left, right);
+      }
+
+      function stopRun() {
+        phase = "finished";
+        let read = 0;
+        let total = 0;
+        for (const { text, revealed } of level.rows) {
+          for (let index = 0; index < text.length; index++) {
+            if (text[index] === " ") continue;
+            total++;
+            read += revealed[index];
+          }
+        }
+
+        if (read > 0 && read * 2 >= total) {
+          showCaption("오늘 뭔가 운동의 효과가 좋은 것 같다.", "", true);
+          window.mayflyScene.complete(2000);
+        } else {
+          showCaption("힘이 떨어졌다.", "", true);
+          setTimeout(() => {
+            showCaption("오늘은 운동이 잘 안된다.", "", true);
+            window.mayflyScene.complete(2000);
+          }, 2000);
+        }
+      }
+
+      function updateRun(dt, direction, jump) {
+        camera += scrollSpeed * dt;
+        wheel.vx += (direction * rollSpeed - wheel.vx) * Math.min(1, dt * 12);
+        const previousX = wheel.x;
+        wheel.x = Math.max(
+          margin,
+          Math.min(width - margin, wheel.x + wheel.vx * dt),
+        );
+        wheel.angle += (wheel.x - previousX) / radius;
+
+        if (jump && wheel.grounded) wheel.vy = -jumpSpeed;
+        wheel.grounded = false;
+        const bottom = wheel.y + radius;
+        wheel.vy = Math.min(dropSpeed, wheel.vy + 850 * dt);
+        const screenBottom = camera + height;
+        wheel.y += wheel.vy * dt;
+        const nextBottom = wheel.y + radius;
+        if (wheel.vy >= 0) {
+          for (const row of level.rows) {
+            const { y, x, length } = row;
+            if (y < bottom - 0.01 || y > nextBottom || y > screenBottom)
+              continue;
+            const wasOnRow = Math.abs(y - bottom) < 0.01;
+            if (wasOnRow) revealAlong(row, previousX, wheel.x);
+            if (wheel.x + radius - 4 > x && wheel.x - radius + 4 < x + length) {
+              wheel.y = y - radius;
+              wheel.vy = 0;
+              wheel.grounded = true;
+              if (!wasOnRow) revealAlong(row, wheel.x, wheel.x);
+              break;
+            }
+          }
+        }
+
+        if (
+          wheel.y + wheelVisualRadius < camera ||
+          wheel.y - wheelVisualRadius > screenBottom
+        ) {
+          stopRun();
+        }
+      }
+
+      function input(now) {
+        const key =
+          Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
+        const controller =
+          now < external.until ? external : { left: 0, right: 0 };
+        const trackpad = now < scrollInput.until ? scrollInput.direction : 0;
+        const turn = Math.abs(controller.right) - Math.abs(controller.left);
+        const bothWheels =
+          Math.abs(controller.left) >= 0.25 &&
+          Math.abs(controller.right) >= 0.25;
+        const jump = jumpQueued || (bothWheels && !wheelJumpHeld);
+        wheelJumpHeld = bothWheels;
+        jumpQueued = false;
+        return {
+          moving:
+            key !== 0 ||
+            trackpad !== 0 ||
+            Math.max(Math.abs(controller.left), Math.abs(controller.right)) >
+              0.03,
+          direction: Math.max(-1, Math.min(1, key + turn + trackpad)),
+          jump,
+        };
+      }
+
+      function tick(now) {
+        const dt = lastTime === undefined ? 0 : (now - lastTime) / 1000;
+        lastTime = now;
+        if (!document.hidden && parentRunning) {
+          if (phase === "intro") {
+            elapsed += dt;
+            const index = Math.floor(elapsed / slideDuration);
+            if (index < slides.length) paintSlide(index);
+            else showHandle();
+          } else {
+            const { moving, direction, jump } = input(now);
+            if (phase === "ready" && moving) startRun();
+            if (phase === "playing") {
+              updateRun(Math.min(dt, 0.05), direction, jump);
+              paintGame();
+            }
+          }
+        }
+        if (phase !== "finished") requestAnimationFrame(tick);
+      }
+
+      window.addEventListener("keydown", (event) => {
+        if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
+          event.preventDefault();
+          keys.add(event.key);
+        } else if (
+          phase === "playing" &&
+          (event.key === " " || event.key === "ArrowUp")
+        ) {
+          event.preventDefault();
+          if (!event.repeat) jumpQueued = true;
+        }
+      });
+      window.addEventListener("keyup", (event) => keys.delete(event.key));
+      function clearKeys() {
+        keys.clear();
+        jumpQueued = false;
+      }
+
+      window.addEventListener("blur", clearKeys);
+      document.addEventListener("visibilitychange", () => {
+        lastTime = undefined;
+        clearKeys();
+      });
+      stage.addEventListener(
+        "wheel",
+        (event) => {
+          event.preventDefault();
+          const delta =
+            Math.abs(event.deltaX) > Math.abs(event.deltaY)
+              ? event.deltaX
+              : event.deltaY;
+          if (delta !== 0)
+            scrollInput = {
+              direction: Math.sign(delta),
+              until: performance.now() + 150,
+            };
+        },
+        { passive: false },
+      );
+      window.addEventListener("message", (event) => {
+        if (window.parent === window || event.source !== window.parent) return;
+        const message = event.data;
+        if (
+          message?.type === "mayfly-wheel-input" &&
+          Number.isFinite(message.left) &&
+          Number.isFinite(message.right)
+        ) {
+          external = {
+            left: message.left,
+            right: message.right,
+            until: performance.now() + 160,
+          };
+        } else if (message?.type === "mayfly-mini-state") {
+          parentRunning = message.running === true;
+          lastTime = undefined;
+          clearKeys();
+        }
+      });
+
+      async function loadImage(path) {
+        const image = new Image();
+        image.src = path;
+        await image.decode();
+        const photo = document.createElement("canvas");
+        photo.width = image.naturalWidth;
+        photo.height = image.naturalHeight;
+        const brush = photo.getContext("2d");
+        // Map the cyan and white pixels to orange and white before gameplay.
+        brush.filter = "url(#photo-orange)";
+        brush.drawImage(image, 0, 0);
+        return photo;
+      }
+
+      showCaption("불러오는 중");
+      Promise.all([
+        showIntroPhotos
+          ? Promise.all(
+              slideNames.map((name) => loadImage(`./assets/images/scene_05/scene_05_${name}.png`)),
+            )
+          : [],
+        loadImage("./assets/images/scene_05/handle-1024x600.png"),
+      ])
+        .then((assets) => {
+          [slides, handle] = assets;
+          context.imageSmoothingEnabled = false;
+          if (showIntroPhotos) {
+            phase = "intro";
+            paintSlide(0);
+          } else {
+            showHandle();
+          }
+          requestAnimationFrame(tick);
+        })
+        .catch(() => {
+          showCaption(
+            "장면을 불러올 수 없어요.",
+            "scene_05 이미지와 handle 이미지가 같은 폴더에 있는지 확인하세요.",
+          );
+        });
+    </script>
+  </body>
+</html>

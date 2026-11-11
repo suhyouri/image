@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>타로카드 리딩 · This Midge</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: #000;
+        color: #fff;
+      }
+      main {
+        position: relative;
+        width: min(100vw, calc(100dvh * 1024 / 600), 1024px);
+        aspect-ratio: 1024 / 600;
+        container-type: inline-size;
+        background: #1e082e;
+      }
+      #stage {
+        display: block;
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+      }
+      #choice-panel {
+        position: absolute;
+        inset: 0;
+      }
+      .card-choice {
+        position: absolute;
+        top: 25%;
+        left: var(--center);
+        width: 16.5%;
+        height: 44%;
+        transform: translateX(-50%);
+        padding: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+      .card-choice[aria-pressed="true"]::after {
+        content: "";
+        position: absolute;
+        top: calc(100% + 1.1cqw);
+        left: 50%;
+        transform: translateX(-50%);
+        width: 3cqw;
+        height: 1.6cqw;
+        background: #4d007f;
+        clip-path: polygon(
+          0 100%,
+          0 80%,
+          10% 80%,
+          10% 60%,
+          20% 60%,
+          20% 40%,
+          30% 40%,
+          30% 20%,
+          40% 20%,
+          40% 0,
+          60% 0,
+          60% 20%,
+          70% 20%,
+          70% 40%,
+          80% 40%,
+          80% 60%,
+          90% 60%,
+          90% 80%,
+          100% 80%,
+          100% 100%
+        );
+      }
+      button:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 3px;
+      }
+      #choice-title,
+      #subtitle {
+        background: #230a35;
+      }
+      #choice-title {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        margin: 0;
+        padding: 1.3cqw 2.2cqw;
+        pointer-events: none;
+      }
+      #choice-title canvas,
+      #subtitle canvas {
+        display: block;
+        width: auto;
+        image-rendering: pixelated;
+      }
+      #choice-title canvas {
+        height: 3.515625cqw;
+      }
+      #subtitle {
+        position: absolute;
+        inset: auto 4.6875% 5%;
+        padding: 1cqw 2.3cqw;
+      }
+      #subtitle-line {
+        height: 2.65cqw;
+      }
+      #loading {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="타로카드 리딩" aria-describedby="controls">
+      <canvas id="stage" width="1024" height="600" aria-hidden="true"></canvas>
+      <section id="choice-panel" aria-label="카드 선택" hidden>
+        <button
+          class="card-choice"
+          type="button"
+          style="--center: 32.3%"
+          aria-label="1번 카드"
+          aria-pressed="true"
+        ></button>
+        <button
+          class="card-choice"
+          type="button"
+          style="--center: 49.9%"
+          aria-label="2번 카드"
+          aria-pressed="false"
+        ></button>
+        <button
+          class="card-choice"
+          type="button"
+          style="--center: 67.2%"
+          aria-label="3번 카드"
+          aria-pressed="false"
+        ></button>
+        <h1 id="choice-title">
+          <span class="sr-only">타로카드 선택하기</span
+          ><canvas aria-hidden="true"></canvas>
+        </h1>
+      </section>
+      <section id="subtitle" aria-label="카드 해설" hidden>
+        <canvas id="subtitle-line" aria-hidden="true"></canvas>
+      </section>
+      <p id="controls" class="sr-only">
+        왼쪽 방향키는 왼쪽 카드로, 위 방향키는 오른쪽 카드로 이동합니다. 오른쪽
+        방향키나 Enter로 선택한 카드를 펼칩니다.
+      </p>
+      <p id="status" class="sr-only" role="status"></p>
+      <p id="loading">카드를 불러오는 중…</p>
+    </main>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script src="./assets/main/scene-session.js"></script>
+    <script>
+      "use strict";
+
+      const cards = [
+        {
+          name: "1번 타워카드.",
+          file: "./assets/images/scene_06/scene_06_tower.png",
+          crop: [346, 15, 330, 565],
+          lines: [
+            "지금까지 믿어왔던 치료 방법이나 기대가 무너질 수 있습니다.",
+            "예상하지 못한 변화나 갑작스러운 좌절을 경험할 수 있습니다.",
+            "회복의 과정이 생각했던 것처럼 순탄하지만은 않을 것입니다.",
+            "그러나 무너진 자리에서 비로소 새로운 가능성을 발견할 수도 있습니다.",
+            "때로는 모든 것이 무너져야 다시 시작할 수 있습니다.",
+          ],
+        },
+        {
+          name: "2번 세계카드.",
+          file: "./assets/images/scene_06/scene_06_theWorld.png",
+          crop: [352, 10, 318, 572],
+          lines: [
+            "길고 힘들었던 시간이 마침내 끝을 향해 가고 있습니다.",
+            "그동안 기울여온 노력들이 결실을 맺을 가능성이 높습니다.",
+            "회복의 과정에서 몸과 마음의 새로운 균형을 찾게 될 것입니다.",
+            "다만 완성이 반드시 과거의 모습으로 돌아가는 것을 의미하지는 않습니다.",
+            "지금의 자신을 온전히 받아들이는 것 또한 하나의 완성입니다.",
+          ],
+        },
+        {
+          name: "3번 완드10",
+          file: "./assets/images/scene_06/scene_06_tenOfwands.png",
+          crop: [352, 10, 318, 572],
+          lines: [
+            "당신은 이미 오랫동안 무거운 짐을 짊어지고 있었습니다.",
+            "회복을 위해 애쓰는 과정 자체가 또 다른 부담이 되었을 수 있습니다.",
+            "목표에 가까워지고 있지만, 지금의 방식은 당신을 지치게 만들고 있습니다.",
+            "모든 것을 혼자 감당하거나 끝까지 버텨야 하는 것은 아닙니다.",
+            "때로는 짐을 내려놓는 것이 앞으로 나아가는 방법입니다.",
+          ],
+        },
+      ];
+      const stage = document.getElementById("stage");
+      const context = stage.getContext("2d", { alpha: false });
+      const { width, height } = stage;
+      const choices = document.getElementById("choice-panel");
+      const buttons = [...choices.querySelectorAll(".card-choice")];
+      const choiceTitle = document.getElementById("choice-title");
+      const subtitle = document.getElementById("subtitle");
+      const subtitleLine = document.getElementById("subtitle-line");
+      const status = document.getElementById("status");
+      const loading = document.getElementById("loading");
+      const drawText = window.mayflyBitmapText.draw;
+      const backCrop = [299, 0, 425, 600];
+      const flipTime = matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 0
+        : 880;
+      const characterTime = 150;
+      const readingPause = 200;
+      let phase = "loading";
+      let selected = 0;
+      let cardBack;
+
+      function select(index) {
+        const focusWasOnCard = buttons.includes(document.activeElement);
+        selected = (index + cards.length) % cards.length;
+        buttons.forEach((button, position) => {
+          button.setAttribute("aria-pressed", String(position === selected));
+          button.tabIndex = position === selected ? 0 : -1;
+        });
+        if (focusWasOnCard) buttons[selected].focus({ preventScroll: true });
+        status.textContent = `${selected + 1}번 카드 선택`;
+      }
+
+      function paintReveal(card, progress) {
+        const eased = progress * progress * (3 - 2 * progress);
+        const showingBack = progress < 0.5;
+        const crop = showingBack ? backCrop : card.crop;
+        const image = showingBack ? cardBack : card.image;
+        const startX =
+          (parseFloat(buttons[selected].style.getPropertyValue("--center")) *
+            width) /
+          100;
+        const x = startX + (width / 2 - startX) * eased;
+        const y = 282 + (255 - 282) * eased;
+        const cardHeight = 264 + (490 - 264) * eased;
+        const cardWidth = (cardHeight * crop[2]) / crop[3];
+
+        // Reuse the card image's margins behind the isolated artwork.
+        context.drawImage(
+          card.image,
+          0,
+          0,
+          340,
+          height,
+          0,
+          0,
+          width / 2,
+          height,
+        );
+        context.drawImage(
+          card.image,
+          width - 340,
+          0,
+          340,
+          height,
+          width / 2,
+          0,
+          width / 2,
+          height,
+        );
+        context.save();
+        context.translate(x, y);
+        context.rotate(0.14 * Math.sin(Math.PI * progress));
+        context.scale(
+          Math.max(0.015, Math.abs(Math.cos(Math.PI * progress))),
+          1,
+        );
+        context.drawImage(
+          image,
+          ...crop,
+          -cardWidth / 2,
+          -cardHeight / 2,
+          cardWidth,
+          cardHeight,
+        );
+        context.restore();
+      }
+
+      function wrap(sentence) {
+        const rows = [];
+        let row = "";
+        for (const word of sentence.split(" ")) {
+          if (row && row.length + word.length + 1 > 32) {
+            rows.push(row);
+            row = word;
+          } else {
+            row += row ? " " + word : word;
+          }
+        }
+        rows.push(row);
+        return rows;
+      }
+
+      function startReading(card) {
+        phase = "reading";
+        subtitle.hidden = false;
+        const reading = [
+          `${selected + 1}번을 선택한 당신.`,
+          ...card.lines,
+        ].flatMap(wrap);
+
+        function showLine(index) {
+          const line = reading[index];
+          const length = line.length;
+          let started;
+          let rendered = 0;
+          drawText(subtitleLine, "");
+
+          function type(now) {
+            if (started === undefined) started = now;
+            const elapsed = now - started;
+            const visible = Math.min(
+              length,
+              Math.floor(elapsed / characterTime),
+            );
+            if (visible !== rendered) {
+              drawText(subtitleLine, line.slice(0, visible));
+              rendered = visible;
+              if (visible === length) status.textContent = line;
+            }
+            if (elapsed < length * characterTime + readingPause) {
+              requestAnimationFrame(type);
+            } else if (index + 1 < reading.length) {
+              showLine(index + 1);
+            } else {
+              phase = "finished";
+              window.mayflyScene.complete();
+            }
+          }
+          requestAnimationFrame(type);
+        }
+        showLine(0);
+      }
+
+      function revealCard() {
+        if (phase !== "choice") return;
+        const card = cards[selected];
+        phase = "flipping";
+        choices.hidden = true;
+        status.textContent = card.name;
+        let started;
+
+        function flip(now) {
+          if (started === undefined) started = now;
+          const progress = flipTime
+            ? Math.min(1, (now - started) / flipTime)
+            : 1;
+          paintReveal(card, progress);
+          if (progress < 1) requestAnimationFrame(flip);
+          else startReading(card);
+        }
+        requestAnimationFrame(flip);
+      }
+
+      buttons.forEach((button, index) =>
+        button.addEventListener("click", () => select(index)),
+      );
+      window.addEventListener("keydown", (event) => {
+        if (
+          phase !== "choice" ||
+          event.altKey ||
+          event.metaKey ||
+          event.ctrlKey
+        )
+          return;
+        if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+          event.preventDefault();
+          select(selected + (event.key === "ArrowUp" ? 1 : -1));
+        } else if (event.key === "ArrowRight" || event.key === "Enter") {
+          event.preventDefault();
+          if (!event.repeat) revealCard();
+        }
+      });
+
+      async function loadImage(path) {
+        const image = new Image();
+        image.src = path;
+        await image.decode();
+        return image;
+      }
+
+      Promise.all([
+        loadImage("./assets/images/scene_06/scene_06.png"),
+        loadImage("./assets/images/scene_06/scene_06_cardBack.png"),
+        ...cards.map((card) => loadImage(card.file)),
+      ])
+        .then(([board, back, ...faces]) => {
+          cardBack = back;
+          cards.forEach((card, index) => {
+            card.image = faces[index];
+          });
+          drawText(
+            choiceTitle.querySelector("canvas"),
+            choiceTitle.textContent,
+          );
+          context.imageSmoothingEnabled = false;
+          context.drawImage(board, 0, 0);
+          phase = "choice";
+          loading.hidden = true;
+          choices.hidden = false;
+          select(0);
+          setTimeout(() => {
+            choiceTitle.hidden = true;
+          }, 1800);
+        })
+        .catch(() => {
+          loading.textContent = "카드 이미지를 불러올 수 없어요.";
+        });
+    </script>
+  </body>
+</html>

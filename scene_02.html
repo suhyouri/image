@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>병원 · This Midge</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: #101619; }
+  main { width: min(100vw, calc(100dvh * 1024 / 600), 1024px); position: relative; }
+  #scene { display: block; width: 100%; height: auto; background: #fff; image-rendering: pixelated; }
+  #choices { position: absolute; inset: auto 4.6875% 7.6667% 7.03125%; display: grid; }
+  #choices[hidden] { display: none; }
+  #choices button { position: relative; width: 100%; aspect-ratio: 904 / 44; display: flex; align-items: center; padding: 0 0 0 3.0973%; background: transparent; border: 0; cursor: pointer; }
+  #choices button[aria-pressed="true"]::before { content: ""; position: absolute; left: 0; width: 1.7699%; height: 54.545%; background: #fff; clip-path: polygon(0 0, 25% 0, 25% 16.667%, 50% 16.667%, 50% 33.333%, 75% 33.333%, 75% 41.667%, 100% 41.667%, 100% 58.333%, 75% 58.333%, 75% 66.667%, 50% 66.667%, 50% 83.333%, 25% 83.333%, 25% 100%, 0 100%); }
+  #choices button:focus-visible { outline: 2px solid #00c9ef; outline-offset: -2px; }
+  #choices canvas { display: block; width: 12.3288%; height: auto; image-rendering: pixelated; pointer-events: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #error { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; background: #10232c; color: #fff; font: 16px system-ui; }
+  #error[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main aria-label="병원 미니게임" aria-describedby="controls">
+  <canvas id="scene" width="1024" height="600" aria-hidden="true"></canvas>
+  <p class="sr-only" id="controls">왼쪽 또는 오른쪽 방향키를 누르고 있으면 자막이 진행됩니다. 위 또는 아래 방향키를 누르면 되감습니다. 선택 화면에서는 왼쪽 또는 위 방향키로 항목을 바꾸고 오른쪽 방향키로 확정합니다. 아래 방향키로 대사를 되감을 수 있습니다.</p>
+  <p class="sr-only" id="status" role="status"></p>
+  <div id="choices" aria-label="대답" hidden>
+    <button type="button" aria-label="예" aria-pressed="false"><canvas width="108" height="36" aria-hidden="true"></canvas></button>
+    <button type="button" aria-label="아니오" aria-pressed="false"><canvas width="108" height="36" aria-hidden="true"></canvas></button>
+  </div>
+  <p id="error" role="alert" hidden>병원 장면 이미지를 열 수 없어요. scenes 폴더에 PNG 파일이 있는지 확인해 주세요.</p>
+</main>
+<script src="./assets/main/scene-session.js"></script>
+<script>
+'use strict';
+
+const dialogue = [
+  '곧 나아지실거예요',
+  '스트레스 받으시면 안돼요.',
+  '푹 쉬셔야해요',
+  '지난번에 지은 약 처방해드릴게요',
+  '검사상으로는 큰 이상이 없어요.',
+  '주사 한 번 더 맞아보시죠.',
+  '원래 시간이 좀 필요해요',
+  '지난번이랑 비슷하시네요.',
+  '2주 뒤에 오세요.',
+  '무리하지 마세요.',
+  '아직 젊으시니까 괜찮을 거예요.',
+  '일단 긍정적으로 생각하세요.',
+  '100만원 짜리 실리콘주사가 있는데 맞아보시겠어요?',
+];
+const hospitalTitle = '병원';
+const hint = '← → 듣기   ↑ ↓ 되감기';
+const answers = ['예', '아니오'];
+// 18 × 18 glyphs from the game's Bitsy Unicode Asian bitmap font.
+/*
+MIT License
+
+Copyright (c) 2016-present, Bitsy authors (see CREDITS.md)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+const glyphs = {
+  " ": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  ".": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24576, 24576, 0, 0, 0],
+  "0": [0, 0, 1920, 2112, 4128, 4128, 12336, 8208, 8208, 8208, 8208, 12336, 4128, 4128, 2112, 1920, 0, 0],
+  "1": [0, 0, 256, 768, 1280, 2304, 256, 256, 256, 256, 256, 256, 256, 256, 256, 1984, 0, 0],
+  "2": [0, 0, 4032, 6176, 12304, 8208, 16, 48, 96, 192, 384, 768, 1536, 3072, 6144, 16368, 0, 0],
+  "?": [0, 0, 4032, 4128, 8208, 8208, 4112, 96, 384, 512, 512, 0, 0, 768, 768, 0, 0, 0],
+  "E": [0, 0, 32752, 4112, 4104, 4096, 4224, 4224, 8064, 4224, 4224, 4096, 4104, 4112, 32752, 0, 0, 0],
+  "e": [0, 0, 0, 0, 0, 0, 0, 1920, 2112, 4128, 8160, 4096, 4096, 2080, 1984, 0, 0, 0],
+  "n": [0, 0, 0, 0, 0, 0, 0, 30592, 6336, 4160, 4160, 4160, 4160, 4160, 30960, 0, 0, 0],
+  "r": [0, 0, 0, 0, 0, 0, 0, 7392, 1312, 1536, 1024, 1024, 1024, 1024, 7936, 0, 0, 0],
+  "t": [0, 0, 0, 1024, 1024, 1024, 1024, 16320, 1024, 1024, 1024, 1024, 1024, 544, 480, 0, 0, 0],
+  "←": [0, 0, 0, 0, 0, 8192, 16384, 32768, 131070, 32768, 16384, 8192, 0, 0, 0, 0, 0, 0],
+  "↑": [0, 512, 1792, 2688, 4672, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 0],
+  "→": [0, 0, 0, 0, 0, 16, 8, 4, 131070, 4, 8, 16, 0, 0, 0, 0, 0, 0],
+  "↓": [0, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 512, 4672, 2688, 1792, 512, 0],
+  "가": [0, 64, 64, 64, 65088, 576, 1088, 1148, 2112, 4160, 8256, 16448, 98368, 64, 64, 64, 0, 0],
+  "각": [0, 64, 65088, 576, 1088, 2172, 4160, 24640, 98368, 0, 65472, 64, 64, 64, 64, 64, 0, 0],
+  "간": [0, 64, 65088, 576, 1088, 2172, 4160, 8256, 16448, 98368, 64, 64, 16384, 16384, 16384, 32736, 0, 0],
+  "감": [0, 64, 65088, 576, 1088, 2172, 4160, 24640, 98368, 64, 0, 32704, 16448, 16448, 16448, 32704, 0, 0],
+  "거": [0, 16, 16, 16, 32528, 272, 528, 1008, 1040, 2064, 4112, 8208, 49168, 16, 16, 16, 0, 0],
+  "검": [0, 16, 32528, 272, 1008, 1040, 2064, 12304, 49168, 16, 0, 16368, 8208, 8208, 8208, 16368, 0, 0],
+  "게": [0, 16, 80, 80, 32336, 592, 1104, 2000, 2128, 4176, 8272, 49232, 80, 80, 80, 16, 0, 0],
+  "겠": [0, 16, 32336, 592, 2000, 2128, 4176, 8272, 49232, 16, 0, 1056, 1056, 2640, 4496, 8456, 0, 0],
+  "곧": [0, 16352, 32, 32, 1056, 1088, 1088, 131068, 0, 0, 0, 16352, 8192, 8192, 8192, 16368, 0, 0],
+  "괜": [0, 16, 80, 32592, 336, 336, 4720, 4688, 6096, 63568, 80, 80, 4112, 4096, 4096, 8184, 0, 0],
+  "긍": [0, 16352, 32, 32, 32, 64, 64, 131068, 0, 0, 3968, 4160, 8224, 8224, 4160, 3968, 0, 0],
+  "기": [0, 16, 16, 16, 32528, 272, 528, 528, 1040, 2064, 4112, 8208, 49168, 16, 16, 16, 0, 0],
+  "까": [0, 64, 64, 64, 65344, 4416, 4672, 8828, 9280, 17472, 34880, 69696, 8256, 64, 64, 64, 0, 0],
+  "나": [0, 64, 64, 65600, 65600, 65600, 65600, 65660, 69440, 127040, 64, 64, 64, 64, 64, 64, 0, 0],
+  "난": [0, 64, 64, 65600, 65600, 65600, 65660, 69440, 127040, 64, 64, 64, 16384, 16384, 16384, 32736, 0, 0],
+  "네": [0, 16, 144, 144, 32912, 32912, 36752, 32912, 32912, 36496, 61584, 144, 144, 144, 144, 16, 0, 0],
+  "는": [0, 8192, 8192, 8192, 8192, 16352, 0, 0, 131068, 0, 0, 0, 8192, 8192, 8192, 16352, 0, 0],
+  "니": [0, 16, 16, 16, 16400, 16400, 16400, 16400, 16400, 17360, 31760, 16, 16, 16, 16, 16, 0, 0],
+  "단": [0, 64, 64, 130624, 65600, 65600, 65660, 65600, 130624, 64, 64, 64, 16448, 16384, 16384, 32736, 0, 0],
+  "더": [0, 16, 16, 32656, 16400, 16400, 18416, 16400, 16400, 16400, 32656, 16, 16, 16, 16, 16, 0, 0],
+  "데": [0, 16, 144, 144, 64656, 32912, 36752, 32912, 32912, 32912, 64656, 144, 144, 144, 16, 16, 0, 0],
+  "돼": [0, 16, 144, 32400, 16528, 16528, 16528, 32496, 4240, 4240, 8080, 61584, 144, 144, 144, 16, 0, 0],
+  "되": [0, 16, 16, 32656, 16400, 16400, 16400, 32656, 2064, 2064, 2064, 4080, 63504, 16, 16, 16, 0, 0],
+  "뒤": [0, 16, 32528, 16400, 16400, 16400, 32528, 16, 464, 65040, 4112, 4112, 4112, 4112, 4112, 16, 0, 0],
+  "드": [0, 0, 0, 16320, 8192, 8192, 8192, 8192, 16352, 0, 0, 0, 0, 131068, 0, 0, 0, 0],
+  "듣": [0, 16320, 8192, 8192, 8192, 16352, 0, 131068, 0, 0, 0, 16320, 8192, 8192, 8192, 16352, 0, 0],
+  "랑": [0, 64, 130112, 1088, 1088, 130172, 65600, 65600, 130112, 64, 3840, 4224, 8256, 8256, 4224, 3840, 0, 0],
+  "래": [0, 16, 144, 64656, 1168, 1168, 1168, 64656, 33008, 32912, 32912, 64656, 144, 144, 144, 16, 0, 0],
+  "레": [0, 16, 144, 144, 63632, 2192, 2192, 63632, 34704, 32912, 32912, 63632, 144, 144, 144, 16, 0, 0],
+  "로": [0, 0, 0, 16352, 32, 32, 16352, 8192, 8192, 16368, 512, 512, 512, 65532, 0, 0, 0, 0],
+  "리": [0, 16, 16, 32528, 272, 272, 272, 32528, 16400, 16400, 16400, 32528, 16, 16, 16, 16, 0, 0],
+  "릴": [0, 16, 32528, 272, 272, 32528, 16400, 16400, 32528, 0, 8176, 16, 8176, 4096, 4096, 8184, 0, 0],
+  "마": [0, 64, 64, 64, 130112, 66624, 66624, 66684, 66624, 66624, 130112, 64, 64, 64, 64, 64, 0, 0],
+  "만": [0, 64, 64, 130112, 66624, 66624, 66684, 66624, 130112, 64, 64, 64, 16448, 16384, 16384, 32736, 0, 0],
+  "맞": [0, 64, 130112, 66624, 66624, 66684, 66624, 130112, 64, 0, 0, 32736, 1536, 2304, 4224, 8256, 0, 0],
+  "면": [0, 16, 16, 32528, 16880, 16656, 16656, 16880, 32528, 16, 16, 16, 4096, 4096, 4096, 8184, 0, 0],
+  "무": [0, 16352, 8224, 8224, 8224, 16352, 0, 0, 0, 131068, 512, 512, 512, 512, 512, 512, 0, 0],
+  "받": [0, 64, 66624, 66624, 130112, 66684, 66624, 130112, 64, 64, 0, 32704, 16384, 16384, 16384, 32736, 0, 0],
+  "방": [0, 64, 66624, 66624, 130112, 66684, 66624, 130112, 64, 64, 3840, 4224, 8256, 8256, 4224, 3840, 0, 0],
+  "번": [0, 16, 16, 16656, 16656, 32752, 16656, 16656, 32528, 16, 16, 16, 4112, 4096, 4096, 8184, 0, 0],
+  "병": [0, 16, 16656, 16880, 32528, 16656, 16880, 32528, 16, 16, 960, 1056, 2064, 2064, 1056, 960, 0, 0],
+  "보": [0, 0, 0, 8224, 8224, 16352, 8224, 8224, 16352, 0, 512, 512, 512, 131068, 0, 0, 0, 0],
+  "비": [0, 16, 16, 16656, 16656, 16656, 32528, 16656, 16656, 16656, 32528, 16, 16, 16, 16, 16, 0, 0],
+  "사": [0, 64, 64, 4160, 4160, 4160, 10304, 10364, 17472, 33344, 65600, 64, 64, 64, 64, 64, 0, 0],
+  "상": [0, 64, 4160, 4160, 10304, 17532, 33344, 65600, 64, 64, 3840, 4224, 8256, 8256, 4224, 3840, 0, 0],
+  "생": [0, 16, 2192, 2192, 5360, 9360, 17040, 32912, 144, 16, 960, 1056, 2064, 2064, 1056, 960, 0, 0],
+  "선": [0, 16, 2064, 2064, 4112, 5104, 10256, 9232, 16912, 32784, 16, 16, 4096, 4096, 4096, 8184, 0, 0],
+  "세": [0, 16, 144, 2192, 2192, 2192, 6032, 4240, 10384, 17552, 32912, 144, 144, 144, 144, 16, 0, 0],
+  "셔": [0, 16, 16, 2064, 2064, 2544, 4112, 4112, 10736, 9232, 16912, 32784, 16, 16, 16, 16, 0, 0],
+  "쉬": [0, 16, 1040, 1040, 2832, 4304, 24592, 16, 112, 3984, 63504, 2064, 2064, 2064, 2064, 16, 0, 0],
+  "스": [0, 0, 0, 0, 512, 512, 1280, 6336, 24624, 0, 0, 0, 0, 131068, 0, 0, 0, 0],
+  "슷": [0, 512, 512, 1280, 6336, 24624, 0, 0, 131068, 0, 512, 512, 1280, 2176, 4160, 8224, 0, 0],
+  "시": [0, 16, 16, 16, 2064, 2064, 2064, 5136, 5136, 8720, 16656, 32784, 16, 16, 16, 16, 0, 0],
+  "실": [0, 16, 2064, 2064, 5136, 5136, 8720, 16656, 32784, 16, 8176, 16, 8176, 4096, 4096, 8184, 0, 0],
+  "아": [0, 64, 64, 64, 28736, 34880, 66624, 66684, 66624, 34880, 28736, 64, 64, 64, 64, 64, 0, 0],
+  "안": [0, 64, 64, 28736, 34880, 66624, 66684, 34880, 28736, 64, 64, 64, 16384, 16384, 16384, 32736, 0, 0],
+  "야": [0, 64, 64, 64, 28736, 34940, 66624, 66624, 66624, 34940, 28736, 64, 64, 64, 64, 64, 0, 0],
+  "약": [0, 64, 28736, 34880, 66684, 66624, 34880, 28796, 64, 64, 65472, 64, 64, 64, 64, 64, 0, 0],
+  "어": [0, 16, 16, 16, 14352, 17424, 33296, 33776, 33296, 17424, 14352, 16, 16, 16, 16, 16, 0, 0],
+  "없": [0, 16, 14352, 17424, 33776, 33296, 17424, 14352, 16, 16, 8736, 8736, 15904, 8784, 8784, 16008, 0, 0],
+  "에": [0, 16, 80, 80, 14416, 17488, 33360, 33744, 33360, 17488, 14416, 80, 80, 80, 80, 16, 0, 0],
+  "예": [0, 16, 80, 80, 14416, 18384, 33360, 33360, 33744, 17488, 14416, 80, 80, 80, 80, 16, 0, 0],
+  "오": [0, 0, 0, 3968, 4160, 8224, 8224, 4160, 3968, 0, 512, 512, 512, 131068, 0, 0, 0, 0],
+  "요": [0, 0, 0, 3968, 4160, 8224, 8224, 4160, 3968, 0, 2176, 2176, 2176, 131068, 0, 0, 0, 0],
+  "원": [0, 7696, 8464, 8464, 8464, 7696, 16, 2032, 64528, 5104, 4112, 4112, 16, 4096, 4096, 8184, 0, 0],
+  "으": [0, 0, 0, 3968, 4160, 8224, 8224, 4160, 3968, 0, 0, 0, 0, 131068, 0, 0, 0, 0],
+  "은": [0, 3968, 4160, 4160, 4160, 3968, 0, 0, 131068, 0, 0, 0, 8192, 8192, 8192, 16368, 0, 0],
+  "을": [0, 3968, 4160, 4160, 4160, 3968, 0, 131068, 0, 0, 16352, 32, 16352, 8192, 8192, 16368, 0, 0],
+  "이": [0, 16, 16, 16, 14352, 17424, 33296, 33296, 33296, 17424, 14352, 16, 16, 16, 16, 16, 0, 0],
+  "일": [0, 16, 14352, 17424, 33296, 33296, 17424, 14352, 16, 0, 8176, 16, 8176, 4096, 4096, 8184, 0, 0],
+  "있": [0, 16, 14352, 17424, 33296, 33296, 17424, 14352, 16, 16, 0, 2080, 2080, 5216, 8848, 16648, 0, 0],
+  "적": [0, 16, 32528, 2064, 2544, 5136, 8720, 16656, 32784, 16, 16368, 16, 16, 16, 16, 16, 0, 0],
+  "젊": [0, 16, 32528, 2064, 2544, 5136, 8720, 16656, 32784, 0, 16112, 656, 16016, 8336, 8336, 16112, 0, 0],
+  "정": [0, 16, 32528, 2064, 2544, 5136, 8720, 16656, 32784, 16, 960, 1056, 2064, 2064, 1056, 960, 0, 0],
+  "좀": [0, 16352, 512, 1280, 6336, 25136, 512, 512, 131068, 0, 0, 16352, 8224, 8224, 8224, 16352, 0, 0],
+  "죠": [0, 0, 0, 0, 16352, 512, 1280, 6336, 24624, 0, 2176, 2176, 2176, 131068, 0, 0, 0, 0],
+  "주": [0, 16352, 512, 1280, 6336, 24624, 0, 0, 131068, 512, 512, 512, 512, 512, 512, 512, 0, 0],
+  "지": [0, 16, 16, 16, 32528, 2064, 2064, 5136, 5136, 8720, 16656, 32784, 16, 16, 16, 16, 0, 0],
+  "직": [0, 16, 32528, 2064, 2064, 5136, 8720, 16656, 32784, 16, 32752, 16, 16, 16, 16, 16, 0, 0],
+  "짜": [0, 64, 64, 65344, 9280, 9280, 9280, 23164, 19008, 37184, 69952, 8256, 64, 64, 64, 64, 0, 0],
+  "찮": [0, 15424, 64, 65344, 4160, 10364, 17472, 33344, 65600, 64, 448, 16384, 20464, 16832, 31264, 448, 0, 0],
+  "처": [0, 16, 7696, 16, 16, 32656, 2064, 2544, 5136, 5136, 8720, 16656, 32784, 16, 16, 16, 0, 0],
+  "콘": [0, 16352, 32, 32, 32736, 544, 576, 576, 576, 131068, 0, 0, 8192, 8192, 8192, 16368, 0, 0],
+  "큰": [0, 16352, 32, 32, 32736, 32, 64, 64, 131068, 0, 0, 0, 8192, 8192, 8192, 16368, 0, 0],
+  "택": [0, 16, 32336, 16464, 32368, 16464, 16464, 32592, 16, 0, 16368, 16, 16, 16, 16, 16, 0, 0],
+  "트": [0, 0, 0, 16352, 8192, 16352, 8192, 8192, 16368, 0, 0, 0, 131068, 0, 0, 0, 0, 0],
+  "푹": [0, 16352, 0, 4224, 2176, 32752, 0, 131068, 512, 512, 32736, 32, 32, 32, 32, 32, 0, 0],
+  "필": [0, 16, 32656, 16, 8720, 4624, 6096, 63504, 16, 0, 16368, 16, 16368, 8192, 8192, 16376, 0, 0],
+  "하": [0, 64, 64, 31808, 64, 130880, 64, 64, 31868, 33344, 33344, 33344, 31808, 64, 64, 64, 0, 0],
+  "한": [0, 64, 30784, 64, 130624, 64, 30844, 33856, 33856, 30784, 64, 64, 16384, 16384, 16384, 32736, 0, 0],
+  "해": [0, 16, 80, 15440, 80, 65360, 80, 15472, 16976, 16976, 16976, 15440, 80, 80, 80, 16, 0, 0],
+  "확": [0, 30784, 64, 130624, 30784, 33856, 33916, 30784, 6080, 129088, 64, 65472, 64, 64, 64, 64, 0, 0]
+};
+
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d', { alpha: false });
+const status = document.getElementById('status');
+const choices = document.getElementById('choices');
+const buttons = [...choices.querySelectorAll('button')];
+const sources = {
+  hospital: 'scene_02_h.png',
+  doctor: 'scene_02_d.png',
+  transitionA: 'scene_02_2wl.png',
+  transitionB: 'scene_02_2wl2.png',
+  yes: 'scene_02_f_y.png',
+  no: 'scene_02_f_n.png',
+};
+const images = {};
+const keys = new Set();
+const introTime = 5000;
+const transitionTime = 720;
+const readingTime = 850;
+const charactersPerSecond = 13;
+let phase = 'hospital';
+let line = 0;
+let revealed = 0;
+let phaseTime = 0;
+let reading = 0;
+let selected = -1;
+let lastFrame = null;
+let lastDrawing = '';
+
+function bitmap(context, value, x, y, scale, color) {
+  context.fillStyle = color;
+  for (const character of value) {
+    const rows = glyphs[character];
+    for (let row = 0; row < rows.length; row++) {
+      for (let column = 0; column < 18; column++) {
+        if ((rows[row] >>> (17 - column)) & 1) {
+          context.fillRect(x + column * scale, y + row * scale, scale, scale);
+        }
+      }
+    }
+    x += 18 * scale;
+  }
+}
+
+function wrap(text) {
+  const rows = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + 24, text.length);
+    if (end < text.length) {
+      const space = text.lastIndexOf(' ', end);
+      if (space > start) end = space;
+    }
+    rows.push({ start, end });
+    start = end + Number(text[end] === ' ');
+  }
+  return rows;
+}
+
+const subtitleRows = dialogue.map(wrap);
+
+function draw() {
+  const length = Math.floor(revealed);
+  const signature = [phase, line, length, selected].join(':');
+  if (signature === lastDrawing) return;
+  lastDrawing = signature;
+  const background = phase === 'transition' ? (line % 2 === 0 ? 'transitionA' : 'transitionB')
+    : phase === 'dialogue' || phase === 'choice' ? 'doctor' : phase;
+  ctx.drawImage(images[background], 0, 0);
+
+  if (phase === 'hospital') {
+    ctx.fillStyle = '#10232c';
+    ctx.fillRect(416, 248, 192, 104);
+    bitmap(ctx, hospitalTitle, 440, 264, 4, '#fff');
+  }
+
+  if (phase === 'dialogue' || phase === 'choice') {
+    const rows = subtitleRows[line];
+    const visibleRow = rows.findLast(row => length > row.start);
+    const bottom = 570;
+    const optionSpace = phase === 'choice' ? 104 : 0;
+    const top = bottom - 42 - 24 - optionSpace;
+    ctx.fillStyle = '#10232c';
+    ctx.fillRect(48, top, 928, bottom - top);
+    if (length === 0) {
+      bitmap(ctx, hint, 72, top + 16, 1, '#c5eef6');
+    } else if (visibleRow) {
+      const { start, end } = visibleRow;
+      bitmap(ctx, dialogue[line].slice(start, Math.min(end, length)), 72, top + 12, 2, '#fff');
+    }
+
+  }
+}
+
+function changePhase(next) {
+  phase = next;
+  phaseTime = 0;
+  choices.hidden = next !== 'choice';
+}
+
+function selectAnswer(index) {
+  selected = index;
+  buttons.forEach((button, buttonIndex) => button.setAttribute('aria-pressed', String(buttonIndex === selected)));
+}
+
+function choose(index) {
+  if (phase !== 'choice' || index < 0) return;
+  changePhase(index === 0 ? 'yes' : 'no');
+  status.textContent = answers[index];
+  window.mayflyScene.complete(2000);
+}
+
+function update(dt) {
+  phaseTime += dt;
+  if (phase === 'hospital' && phaseTime >= introTime) {
+    changePhase('dialogue');
+    status.textContent = '방향키로 의사의 자막을 듣거나 되감을 수 있어요.';
+  } else if (phase === 'transition' && phaseTime >= transitionTime) {
+    line++;
+    revealed = reading = 0;
+    changePhase('dialogue');
+  }
+  if (phase !== 'dialogue') return;
+
+  const rewind = keys.has('ArrowUp') || keys.has('ArrowDown');
+  const forward = keys.has('ArrowLeft') || keys.has('ArrowRight');
+  const length = dialogue[line].length;
+  const amount = dt * charactersPerSecond / 1000;
+  if (rewind) {
+    reading = 0;
+    if (revealed === 0 && line > 0) revealed = dialogue[--line].length;
+    revealed = Math.max(0, revealed - amount);
+  } else if (revealed < length) {
+    if (forward) {
+      revealed = Math.min(length, revealed + amount);
+      if (revealed === length) status.textContent = dialogue[line];
+    }
+  } else {
+    reading += dt;
+    if (reading < readingTime) return;
+    if (line === dialogue.length - 1) {
+      selectAnswer(0);
+      changePhase('choice');
+      status.textContent = '예가 선택됐어요. 왼쪽 또는 위 방향키로 바꾸고 오른쪽 방향키로 확정하세요.';
+    } else {
+      changePhase('transition');
+    }
+  }
+}
+
+function tick(time) {
+  const dt = lastFrame === null ? 0 : time - lastFrame;
+  lastFrame = time;
+  if (!document.hidden) {
+    update(dt);
+    draw();
+  }
+  requestAnimationFrame(tick);
+}
+
+window.addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  keys.add(event.key);
+  if (phase !== 'choice' || event.repeat) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    selectAnswer(1 - selected);
+    status.textContent = answers[selected] + ' 선택';
+  } else if (event.key === 'ArrowRight') {
+    choose(selected);
+  } else {
+    reading = 0;
+    changePhase('dialogue');
+  }
+});
+window.addEventListener('keyup', event => keys.delete(event.key));
+window.addEventListener('blur', () => keys.clear());
+document.addEventListener('visibilitychange', () => { keys.clear(); lastFrame = null; });
+
+buttons.forEach((button, index) => {
+  const label = answers[index];
+  bitmap(button.querySelector('canvas').getContext('2d'), label, 0, 0, 2, '#fff');
+  button.addEventListener('click', () => choose(index));
+});
+
+Promise.all(Object.entries(sources).map(async ([key, filename]) => {
+  const image = new Image();
+  image.src = './assets/images/scene_02/' + filename;
+  await image.decode();
+  images[key] = image;
+})).then(() => {
+  ctx.imageSmoothingEnabled = false;
+  status.textContent = hospitalTitle;
+  draw();
+  requestAnimationFrame(tick);
+}).catch(() => {
+  document.getElementById('error').hidden = false;
+});
+</script>
+</body>
+</html>
