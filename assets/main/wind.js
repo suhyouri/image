@@ -1,7 +1,8 @@
 'use strict';
-window.mayflyWind = (() => {
+window.midgeWind = (() => {
   const state = { x: 0, y: 0, targetX: 0, targetY: 0 };
   const button = document.getElementById('wind-connect');
+  const panel = document.getElementById('wind-panel');
   const status = document.getElementById('wind-status');
   function label(text) {
     button.setAttribute('aria-label', text);
@@ -9,8 +10,20 @@ window.mayflyWind = (() => {
   }
   const REFRESH = 10 * 60 * 1000;
   const MAX_AGE = 30 * 60 * 1000;
+  const LOCATION_KEY = 'midge-wind-location-v1';
   let location = null, lastSuccess = 0, pending = false;
-  let locationAttempted=false,usingDefault=false;
+  let usingDefault=false;
+  function validLocation(value) {
+    return value && Number.isFinite(value.latitude) && Number.isFinite(value.longitude) &&
+      Math.abs(value.latitude) <= 90 && Math.abs(value.longitude) <= 180;
+  }
+  function connect(value) {
+    // Keep only the approximate location needed for weather, including across reloads.
+    location={latitude:Number(value.latitude.toFixed(2)),longitude:Number(value.longitude.toFixed(2))};
+    try { localStorage.setItem(LOCATION_KEY, JSON.stringify(location)); } catch {}
+    panel.hidden=true;
+    refresh();
+  }
   const DEFAULT_WIND={speed:1,direction:315}; // NW breeze, drifting southeast at 2px/s.
   function useDefault(reason) {
     const drift=vector(DEFAULT_WIND.speed,DEFAULT_WIND.direction);
@@ -55,8 +68,6 @@ window.mayflyWind = (() => {
   button.addEventListener('click', () => {
     if(pending)return;
     if(location){refresh();return;}
-    if(locationAttempted){useDefault('위치 재요청 없이 기본값 유지');return;}
-    locationAttempted=true;
     if(!navigator.geolocation){useDefault('위치 API 없음');return;}
     pending=true;button.disabled=true;
     status.textContent='현재 위치 확인 중…';
@@ -66,17 +77,19 @@ window.mayflyWind = (() => {
     try {
       navigator.geolocation.getCurrentPosition(position=>{
         const latitude=position?.coords?.latitude,longitude=position?.coords?.longitude;
-        if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180){failed('위치 응답 오류');return;}
-        // Weather needs only approximate coordinates. Never persist the location.
-        location={latitude:latitude.toFixed(2),longitude:longitude.toFixed(2)};
-        pending=false;refresh();
+        if(!validLocation({latitude,longitude})){failed('위치 응답 오류');return;}
+        pending=false;connect({latitude,longitude});
       },error=>failed(`위치 조회 실패 (코드 ${error?.code??'unknown'})`),
       {enableHighAccuracy:false,timeout:12000,maximumAge:REFRESH});
     } catch {failed('위치 요청 실패');}
   });
-  setInterval(()=>{if(!document.hidden&&!usingDefault)refresh();},REFRESH);
+  try {
+    const saved=JSON.parse(localStorage.getItem(LOCATION_KEY));
+    if(validLocation(saved))connect(saved);
+  } catch {}
+  setInterval(()=>{if(!document.hidden)refresh();},REFRESH);
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&location&&!usingDefault&&Date.now()-lastSuccess>=REFRESH)refresh();
+    if(!document.hidden&&location&&Date.now()-lastSuccess>=REFRESH)refresh();
   });
   return {
     vector,

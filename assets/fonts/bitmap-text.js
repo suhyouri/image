@@ -1,6 +1,7 @@
 'use strict';
-window.mayflyBitmapText = (() => {
-  const font = window.MAYFLY_BITSY_FONT;
+window.midgeBitmapText = (() => {
+  const font = window.MIDGE_BITSY_FONT;
+  const characterDelayMs = 150;
   function draw(canvas, value) {
     const characters = Array.from(value.normalize('NFC').replace(/\s*\n\s*/g, ' '));
     canvas.width = Math.max(1, characters.length * font.width);
@@ -20,7 +21,7 @@ window.mayflyBitmapText = (() => {
     });
     context.putImageData(pixels, 0, 0);
   }
-  function type(parts, onComplete, characterDelayMs = 40) {
+  function type(parts, onComplete) {
     const letters = parts.map(([canvas, text]) => {
       draw(canvas, text);
       canvas.style.clipPath = 'inset(0 100% 0 0)';
@@ -48,5 +49,5 @@ window.mayflyBitmapText = (() => {
   }
   const title = document.getElementById('title-pixels');
   if (title) draw(title, document.getElementById('site-title').getAttribute('aria-label'));
-  return { draw, type };
+  return { draw, type, characterDelayMs };
 })();

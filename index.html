@@ -4,12 +4,33 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="description" content="이 미지This Midge" />
-    <title>하루살이</title>
-    <link rel="stylesheet" href="./assets/main/game.css" />
+    <title>이 미지 this midge(2026)</title>
+    <link
+      rel="icon"
+      type="image/png"
+      href="./scenes/shared/favicon-32.png"
+      sizes="32x32"
+    />
+    <link rel="stylesheet" href="./assets/main/game.css?v=caption-border2" />
   </head>
-  <body class="home-waiting">
+  <!-- data-show-intro-on-load: 첫 접속 시 인트로 표시 (on/off) -->
+  <!-- data-idle-intro-seconds: 탐색 중 무입력 시 인트로로 복귀할 초 (intro가 on일 때만 적용, 0이면 끔). 장면·텍스트 시간 제외 -->
+  <!-- data-play-tutorial: 인트로를 시작하면 튜토리얼 재생 (on/off) -->
+  <!-- data-wheel-settings: 아두이노 우측 하단 패널 열고 닫기 -->
+  <!-- data-wheel-max-speed: 핸들 과속 기준(도/초). 0.25초 이상 유지하면 부활, 0이면 끔. 720 = 초당 2바퀴 -->
+  <!-- data-transition-trigger: 단계 경계에서 전환 장면 자동 실행 (on/off) -->
+  <!-- data-time-attack: 시간 제한과 왼쪽 타임바 (on/off) -->
+  <body
+    data-show-intro-on-load="on"
+    data-idle-intro-seconds="0"
+    data-play-tutorial="off"
+    data-wheel-settings="on"
+    data-wheel-max-speed="720"
+    data-transition-trigger="off"
+    data-time-attack="off"
+  >
     <div id="display-frame">
-      <div id="screen" aria-label="화면 크기에 맞춘 게임 화면">
+      <div id="screen" tabindex="-1" aria-label="화면 크기에 맞춘 게임 화면">
         <main
           id="viewport"
           tabindex="-1"
@@ -20,7 +41,7 @@
             <canvas id="flight-trail" aria-hidden="true"></canvas>
             <div id="discoveries" aria-label="종이 위의 이야기"></div>
             <div
-              id="mayfly"
+              id="midge"
               role="img"
               aria-label="왼쪽 위로 천천히 날아가는, 양쪽 날개를 가진 하루살이"
             >
@@ -40,7 +61,12 @@
           aria-live="off"
           aria-label="남은시간: 60초"
         >
-          <canvas id="life-meter" width="8" height="192" aria-hidden="true"></canvas>
+          <canvas
+            id="life-meter"
+            width="8"
+            height="192"
+            aria-hidden="true"
+          ></canvas>
         </div>
         <h1 id="site-title" aria-label="이 미지 This Midge">
           <canvas id="title-pixels" aria-hidden="true"></canvas>
@@ -49,19 +75,22 @@
           <button
             id="home-button"
             type="button"
-            aria-label="Home · 처음 화면으로"
-            title="처음 화면으로"
+            aria-label="다시 시작하기"
+            title="다시 시작하기"
           >
             <svg
-              viewBox="0 0 8 8"
+              viewBox="0 0 16 16"
               aria-hidden="true"
               shape-rendering="crispEdges"
             >
               <path
                 fill="currentColor"
-                d="M3 0h2v1h1v1h1v1h1v2H7v3H5V5H3v3H1V5H0V3h1V2h1V1h1z"
+                d="M6 2h5v1h2v2h1v6h-1v2h-2v1H6v-1H4v-2h2v1h5v-1h1V5h-1V4H6v1H5v1h2v2H2V3h2v2h1V3h1z"
               />
             </svg>
+          </button>
+          <button id="chapter-preview-button" type="button" hidden>
+            2단계 전환 테스트
           </button>
           <aside id="wind-panel" aria-label="현재 위치의 바람">
             <button
@@ -108,7 +137,7 @@
               위치 허용 후 주변 바람을 반영해요
             </p>
             <small id="wind-credit"
-              >대략적인 위치를
+              >허용한 대략적인 위치를 저장하고
               <a
                 href="https://open-meteo.com/"
                 target="_blank"
@@ -118,42 +147,32 @@
             >
           </aside>
         </nav>
-        <section id="home-screen" aria-label="게임 시작 대기">
-          <h2 id="home-title" aria-label="이 미지 This Midge">
-            <canvas id="home-title-pixels" aria-hidden="true"></canvas>
-          </h2>
-          <img
-            id="home-sprite"
-            width="64"
-            height="64"
-            alt="멈춰 있는 하루살이"
-          />
-          <div id="home-instructions">
-            <p>
-              <span class="sr-only">휠을 돌려 시작하세요.</span
-              ><canvas
-                data-home-text="휠을 돌려 시작하세요."
-                aria-hidden="true"
-              ></canvas>
-            </p>
-            <p>
-              <span class="sr-only"
-                >왼쪽 휠 바깥으로: 좌회전 · 오른쪽 휠 바깥으로: 우회전</span
-              ><canvas
-                data-home-text="왼쪽 휠 바깥으로: 좌회전 · 오른쪽 휠 바깥으로: 우회전"
-                aria-hidden="true"
-              ></canvas>
-            </p>
-            <p>
-              <span class="sr-only"
-                >양쪽 바깥으로: 전진 · 양쪽 안쪽으로: 후진</span
-              ><canvas
-                data-home-text="양쪽 바깥으로: 전진 · 양쪽 안쪽으로: 후진"
-                aria-hidden="true"
-              ></canvas>
-            </p>
-          </div>
-        </section>
+        <iframe
+          id="home-frame"
+          title="게임 시작 대기"
+          tabindex="-1"
+          hidden
+        ></iframe>
+        <button
+          id="wheel-settings-button"
+          type="button"
+          aria-label="Arduino 컨트롤러 설정"
+          aria-controls="wheel-controller"
+          aria-expanded="false"
+          title="Arduino 컨트롤러 설정"
+        >
+          <svg
+            viewBox="0 0 32 32"
+            shape-rendering="crispEdges"
+            aria-hidden="true"
+          >
+            <path
+              fill="currentColor"
+              d="M9 8h14v2h4v3h2v9h-2v2h-5v-3H10v3H5v-2H3v-9h2v-3h4zm1 4v3H7v2h3v3h2v-3h3v-2h-3v-3zm11 1v2h2v-2zm-2 3v2h2v-2zm4 1v2h2v-2z"
+              fill-rule="evenodd"
+            />
+          </svg>
+        </button>
         <section
           id="dialogue"
           role="dialog"
@@ -171,17 +190,15 @@
           aria-label="미니게임"
           hidden
         >
-          <iframe id="minigame-frame" title="미니게임"></iframe>
-        </section>
-        <section id="opening" aria-label="게임 도입부">
-          <img src="./assets/images/common/index_eye.png" alt="" hidden />
-          <span id="opening-pixel" aria-hidden="true" hidden></span>
-          <p id="opening-caption" role="status" hidden>
-            <span class="sr-only"></span><canvas aria-hidden="true"></canvas>
-          </p>
+          <iframe
+            id="minigame-frame"
+            title="미니게임"
+            allow="autoplay"
+          ></iframe>
         </section>
         <iframe
           id="chapter-transition"
+          allow="autoplay"
           title="1단계에서 2단계로 넘어가는 장면"
           hidden
         ></iframe>
@@ -194,15 +211,17 @@
     <script src="./assets/fonts/bitmap-text.js"></script>
     <script src="./assets/main/story-text.js"></script>
     <script src="./assets/main/settings.js"></script>
-    <script src="./assets/main/life.js"></script>
-    <script src="./assets/main/minigame-manager.js"></script>
-    <script src="./assets/main/world.js"></script>
-    <script src="./assets/main/wind.js"></script>
-    <script src="./assets/main/home.js"></script>
+    <script src="./assets/main/life.js?v=overload-respawn2"></script>
+    <script src="./assets/main/minigame-manager.js?v=life-gain1"></script>
+    <script src="./assets/main/world.js?v=white-snake-restored29"></script>
+    <script src="./assets/main/wind.js?v=persistent-wind1"></script>
+    <script src="./assets/main/home.js?v=instant-title1"></script>
     <script src="./assets/main/dither.js"></script>
-    <script src="./assets/main/wheel-motion.js"></script>
-    <script src="./assets/main/wheel-controller.js"></script>
-    <script src="./assets/main/flight.js"></script>
-    <script src="./assets/main/opening.js"></script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=wheel-direction2"></script>
+    <script src="./assets/main/flight.js?v=overload-respawn2"></script>
+    <script src="./assets/main/idle-intro.js?v=respawn2"></script>
+    <script src="./assets/main/scene-sound.js"></script>
+    <script src="./assets/main/background-audio.js?v=dialogue-fade6"></script>
   </body>
 </html>

@@ -5,7 +5,7 @@
 // reveal the white paper; every visible pixel uses the reference's pink.
 (() => {
   const sprite = document.getElementById('sprite');
-  const mayfly = document.getElementById('mayfly');
+  const midge = document.getElementById('midge');
   const output = sprite.getContext('2d');
   const sample = document.createElement('canvas');
   sample.width = 13;
@@ -39,8 +39,8 @@
     ctx.restore();
   }
   function draw(time) {
-    const frame = reduced.matches || window.mayflyHome?.waiting ? 0 : Math.floor(time / 110);
-    const wings = mayfly.dataset.wings || 'idle';
+    const frame = reduced.matches || window.midgeHome?.waiting ? 0 : Math.floor(time / 110);
+    const wings = midge.dataset.wings || 'idle';
     if (frame !== previous || wings !== previousWings) {
       previous = frame;
       previousWings = wings;
@@ -54,8 +54,8 @@
       ctx.scale(.86, .86);
       ctx.translate(-32, -38);
       const fold = [.98, .82, .65, .82][frame % 4];
-      wing(-1, wings === 'right' ? .98 : fold);
-      wing(1, wings === 'left' ? .98 : fold);
+      wing(1, wings === 'right' ? .98 : fold);
+      wing(-1, wings === 'left' ? .98 : fold);
       for (const side of [-1, 1]) {
         path([[32,28],[32+side*7,24],[32+side*10,17]],null,'#222',.8);
         path([[32,31],[32+side*7,35],[32+side*11,34]],null,'#333',.8);
@@ -89,8 +89,6 @@
         }
       }
       output.putImageData(result,0,0);
-      const homeSprite=document.getElementById('home-sprite');
-      if(homeSprite&&frame===0)homeSprite.src=sprite.toDataURL('image/png');
     }
     requestAnimationFrame(draw);
   }

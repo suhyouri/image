@@ -1,0 +1,2 @@
+scenes/transition_03/transition_03_flight.gif filter=lfs diff=lfs merge=lfs -text
+scenes/scene_03/bg_0.wav filter=lfs diff=lfs merge=lfs -text

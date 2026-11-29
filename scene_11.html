@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>더디다 · This Midge</title>
+    <link rel="stylesheet" href="./assets/main/game.css" />
+    <style>
+      :root {
+        --falling-text-size: 25px; /* 떨어지는 ‘더디다’ 한 글자의 크기 */
+        --text-dither-strength: 0.8; /* 글자 안쪽 망점 강도: 0~1 */
+        --dither-opacity: 0; /* 디더링 강도 (0이면 끔) */
+      }
+
+      #screen {
+        background: #ccc
+          url("./scenes/scene_11/scene_11_background.png?v=yellow2") center /
+          cover no-repeat;
+      }
+      #screen::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: var(--dither-opacity);
+        background: repeating-conic-gradient(#000 0% 25%, transparent 25% 50%) 0
+          0 / 4px 4px;
+      }
+      #exit-portal,
+      #overflow-caption,
+      #stack-guide {
+        z-index: 1;
+      }
+      #word-stack {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+      #exit-portal {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        width: 52px;
+        height: 52px;
+        padding: 0;
+        border: 0;
+        --exit-ink: #949494;
+        background: transparent;
+        color: #fff;
+        pointer-events: none;
+      }
+      #exit-portal svg,
+      #exit-portal canvas {
+        image-rendering: pixelated;
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #stack-guide canvas,
+      #overflow-caption canvas {
+        display: block;
+        height: 36px;
+        width: auto;
+        image-rendering: pixelated;
+      }
+      #stack-guide {
+        position: absolute;
+        inset: auto 48px 24px;
+        min-height: 56px;
+        margin: 0;
+        padding: 10px 22px;
+        background: #000;
+        pointer-events: none;
+      }
+      #overflow-caption {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        margin: 0;
+        padding: 16px 32px;
+        background: #000;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="display-frame">
+      <main
+        id="screen"
+        tabindex="-1"
+        aria-label="휠을 돌려 더디다를 좌우로 쌓는 미니게임"
+      >
+        <canvas
+          id="word-stack"
+          width="1024"
+          height="600"
+          aria-hidden="true"
+        ></canvas>
+        <div
+          id="exit-portal"
+          role="img"
+          aria-label="떨어지는 글줄을 닿게 하면 나가는 출구"
+          hidden
+        >
+          <svg
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+            shape-rendering="crispEdges"
+          >
+            <path
+              fill="currentColor"
+              d="M1 1h9v4H8V3H3v10h5v-2h2v4H1z M11 4h2v2h1v1h1v2h-1v1h-1v2h-2v-2h1V9H5V7h7V6h-1z"
+            />
+          </svg>
+        </div>
+        <p id="stack-guide" role="status" hidden>
+          <canvas aria-hidden="true"></canvas>
+        </p>
+        <p id="overflow-caption" role="status" hidden>
+          <span class="sr-only">더 이상 통제할 수가 없다.</span>
+          <canvas aria-hidden="true"></canvas>
+        </p>
+        <p class="sr-only">
+          위쪽 중앙에서 내려오는 글줄은 바닥에 닿으면 부서져 쌓입니다. 휠을 돌려
+          글줄을 좌우로 움직일 수 있습니다. 글줄을 출구에 닿게 하면 나갈 수
+          있습니다.
+        </p>
+      </main>
+    </div>
+    <audio
+      id="exit-sound"
+      src="./scenes/scene_11/crackshatter.wav"
+      preload="auto"
+    ></audio>
+    <audio
+      id="shatter-sound"
+      src="./scenes/scene_11/__crystal-waves.wav"
+      preload="auto"
+    ></audio>
+    <audio
+      id="scene-music"
+      src="./scenes/scene_11/bg.wav"
+      preload="auto"
+      loop
+    ></audio>
+    <script src="./assets/main/display.js"></script>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script src="./assets/vendor/matter-0.20.0.min.js"></script>
+    <script src="./assets/main/scene-session.js"></script>
+    <script>
+      "use strict";
+      // Matter.js owns gravity, contact, rotation and the pile; the camera stays fixed.
+      (() => {
+        const screen = document.getElementById("screen");
+        let WIDTH = Math.round(screen.clientWidth),
+          HEIGHT = Math.round(screen.clientHeight);
+        const STEP = 1000 / 120,
+          FEED_SPEED = 180;
+        const secondsBeforeExit = 10 + Math.random() * 10;
+        const exitSize = 52;
+        const fullHeight = 0.08;
+        const fullHold = 0.6;
+        const captionHold = 2.4;
+        const guideText = "휠을 돌려 좌우로 쌓으세요.";
+        const { Engine, Bodies, Body, Composite, Constraint, Query, Sleeping } =
+          Matter;
+        const engine = Engine.create({
+          enableSleeping: true,
+          positionIterations: 8,
+          velocityIterations: 6,
+          constraintIterations: 8,
+        });
+        engine.gravity.y = 0.26;
+        const canvas = document.getElementById("word-stack"),
+          context = canvas.getContext("2d");
+        canvas.width = WIDTH;
+        canvas.height = HEIGHT;
+        const guide = document.getElementById("stack-guide");
+        const exitPortal = document.getElementById("exit-portal");
+        const overflowCaption = document.getElementById("overflow-caption");
+        window.midgeBitmapText.draw(
+          overflowCaption.querySelector("canvas"),
+          overflowCaption.textContent.trim(),
+        );
+        const parentOrigin =
+          location.protocol === "file:" ? "null" : location.origin;
+        const source = document.createElement("canvas");
+        window.midgeBitmapText.draw(source, "더디다");
+        const pixels = source
+          .getContext("2d")
+          .getImageData(0, 0, source.width, source.height).data;
+        const cell = 3;
+        const word = document.createElement("canvas");
+        word.width = source.height / cell;
+        word.height = source.width / cell;
+        const ink = word.getContext("2d");
+        ink.fillStyle = "#949494";
+        for (let y = 0; y < source.height; y += cell) {
+          for (let x = 0; x < source.width; x += cell) {
+            let coverage = 0;
+            for (let dy = 0; dy < cell; dy++) {
+              for (let dx = 0; dx < cell; dx++) {
+                coverage +=
+                  pixels[((y + dy) * source.width + x + dx) * 4 + 3] > 0;
+              }
+            }
+            if (coverage >= 2)
+              ink.fillRect(y / cell, word.height - 1 - x / cell, 1, 1);
+          }
+        }
+        const fallingTextSize = Number.parseFloat(
+          getComputedStyle(screen).getPropertyValue("--falling-text-size"),
+        );
+        const scale = fallingTextSize / word.width;
+        const W = word.width * scale;
+        const H = word.height * scale;
+        const wordPixels = ink.getImageData(0, 0, word.width, word.height).data;
+        const fragments = [];
+        for (let y = 0; y < word.height; y += cell) {
+          let left = word.width,
+            right = -1;
+          for (let row = y; row < Math.min(y + cell, word.height); row++) {
+            for (let x = 0; x < word.width; x++) {
+              if (!wordPixels[(row * word.width + x) * 4 + 3]) continue;
+              left = Math.min(left, x);
+              right = Math.max(right, x);
+            }
+          }
+          if (right >= left)
+            fragments.push({
+              x: left,
+              y,
+              width: right - left + 1,
+              height: Math.min(cell, word.height - y),
+            });
+        }
+        function ditherTextPixels(source, width, height, strength) {
+          const output = new Uint8ClampedArray(source);
+          const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+          const threshold = Math.round(Math.max(0, Math.min(1, strength)) * 16);
+          for (let y = 1; y < height - 1; y++) {
+            for (let x = 1; x < width - 1; x++) {
+              const alpha = (y * width + x) * 4 + 3;
+              // Preserve a one-pixel outline and every original stroke boundary.
+              if (
+                !source[alpha] ||
+                !source[alpha - 4] ||
+                !source[alpha + 4] ||
+                !source[alpha - width * 4] ||
+                !source[alpha + width * 4]
+              )
+                continue;
+              if (bayer[(y % 4) * 4 + (x % 4)] < threshold) output[alpha] = 0;
+            }
+          }
+          return output;
+        }
+        // Use a finer visual texture; the original wordPixels/fragments stay unchanged.
+        const textureScale = 4;
+        const wordTexture = document.createElement("canvas");
+        wordTexture.width = word.width * textureScale;
+        wordTexture.height = word.height * textureScale;
+        const textureInk = wordTexture.getContext("2d");
+        textureInk.imageSmoothingEnabled = false;
+        textureInk.drawImage(word, 0, 0, wordTexture.width, wordTexture.height);
+        const texturePixels = textureInk.getImageData(
+          0,
+          0,
+          wordTexture.width,
+          wordTexture.height,
+        );
+        const ditherStrength = parseFloat(
+          getComputedStyle(screen).getPropertyValue("--text-dither-strength"),
+        );
+        texturePixels.data.set(
+          ditherTextPixels(
+            texturePixels.data,
+            wordTexture.width,
+            wordTexture.height,
+            Number.isFinite(ditherStrength) ? ditherStrength : 0.15,
+          ),
+        );
+        textureInk.putImageData(texturePixels, 0, 0);
+
+        // The entire badge is dithered; the central exit symbol is an alpha cutout.
+        const exitSvg = exitPortal.querySelector("svg");
+        const exitTexture = document.createElement("canvas");
+        exitTexture.width = exitTexture.height = exitSize;
+        exitTexture.setAttribute("aria-hidden", "true");
+        const exitInk = exitTexture.getContext("2d");
+        exitInk.imageSmoothingEnabled = false;
+        exitInk.fillStyle =
+          getComputedStyle(exitPortal).getPropertyValue("--exit-ink").trim() ||
+          "#949494";
+        exitInk.fillRect(0, 0, exitSize, exitSize);
+        exitInk.save();
+        exitInk.translate(10, 10);
+        exitInk.scale(2, 2);
+        exitInk.globalCompositeOperation = "destination-out";
+        exitInk.fill(
+          new Path2D(exitSvg.querySelector("path").getAttribute("d")),
+        );
+        exitInk.restore();
+        const exitPixels = exitInk.getImageData(0, 0, exitSize, exitSize);
+        exitPixels.data.set(
+          ditherTextPixels(
+            exitPixels.data,
+            exitSize,
+            exitSize,
+            Number.isFinite(ditherStrength) ? ditherStrength : 0.15,
+          ),
+        );
+        exitInk.putImageData(exitPixels, 0, 0);
+        exitSvg.replaceWith(exitTexture);
+
+        function makeWalls() {
+          return [
+            Bodies.rectangle(WIDTH / 2, HEIGHT + 12, WIDTH + 80, 40, {
+              isStatic: true,
+              label: "floor",
+              friction: 1,
+            }),
+            Bodies.rectangle(-20, HEIGHT / 2, 40, HEIGHT + H * 4, {
+              isStatic: true,
+              label: "wall",
+            }),
+            Bodies.rectangle(WIDTH + 20, HEIGHT / 2, 40, HEIGHT + H * 4, {
+              isStatic: true,
+              label: "wall",
+            }),
+            Bodies.rectangle(WIDTH / 2, -H - 52, WIDTH + 80, 24, {
+              isStatic: true,
+              label: "ceiling",
+            }),
+          ];
+        }
+        let walls = makeWalls();
+        Composite.add(engine.world, walls);
+        const keys = new Set(),
+          words = [],
+          joints = [],
+          crumbs = [];
+        let running = window.parent === window,
+          lastTime = null,
+          accumulator = 0,
+          playElapsed = 0;
+        let guideShown = false;
+        let guideTyped = false;
+        let guideHoldRemaining = 1;
+        let feed = 0,
+          tail = null;
+        let exitTarget = null;
+        let exitContactTime = 0;
+        let nearTopTime = 0;
+        let overflowElapsed = null;
+        let finished = false;
+        const exitSound = document.getElementById("exit-sound");
+        exitSound.volume = 0.5;
+        let exitSoundPlayed = false;
+        const shatterSound = document.getElementById("shatter-sound");
+        shatterSound.volume = 0.5;
+        const sceneMusic = document.getElementById("scene-music");
+        sceneMusic.volume = 0.45;
+
+        function syncMusic() {
+          if (!running || document.hidden) {
+            sceneMusic.pause();
+            shatterSound.pause();
+          } else if (sceneMusic.paused) sceneMusic.play().catch(() => {});
+        }
+        window.addEventListener("keydown", syncMusic);
+        window.addEventListener("pointerdown", syncMusic);
+        window.addEventListener("pagehide", () => sceneMusic.pause());
+        syncMusic();
+
+        function finishScene() {
+          if (finished) return;
+          exitPortal.hidden = true;
+          finished = true;
+          running = false;
+          syncMusic();
+          window.midgeScene.complete();
+        }
+
+        function positionExit() {
+          exitPortal.style.left = `${exitTarget.position.x}px`;
+          exitPortal.style.top = `${exitTarget.position.y}px`;
+        }
+
+        function exitFitsSide(x, width = WIDTH) {
+          const half = exitSize / 2;
+          return (
+            x - half >= 0 &&
+            x + half <= width &&
+            (x + half <= width / 3 || x - half >= (width * 2) / 3)
+          );
+        }
+
+        function oppositeExitSide(activeWords, direction) {
+          if (direction) return direction > 0 ? -1 : 1;
+          if (!activeWords.length) return Math.random() < 0.5 ? -1 : 1;
+          const predicted =
+            activeWords.reduce(
+              (total, body) =>
+                total + body.position.x + (body.velocity?.x || 0) * 45,
+              0,
+            ) / activeWords.length;
+          return predicted >= WIDTH / 2 ? -1 : 1;
+        }
+
+        function showExit() {
+          const activeWords = words.filter(
+            ({ position }) =>
+              position.y > HEIGHT * 0.12 && position.y < HEIGHT * 0.8,
+          );
+          if (!activeWords.length) return;
+          const side = oppositeExitSide(activeWords, input());
+          const x = side < 0 ? WIDTH / 6 : (WIDTH * 5) / 6;
+          if (!exitFitsSide(x)) return;
+          const clearance = Math.max(60, WIDTH * 0.09);
+          const heights = [0.3, 0.45, 0.6];
+          const first = Math.floor(Math.random() * heights.length);
+          for (let i = 0; i < heights.length; i++) {
+            const y = HEIGHT * heights[(first + i) % heights.length];
+            const guard = Bodies.rectangle(
+              x,
+              y,
+              exitSize + clearance * 2,
+              exitSize + clearance * 2,
+            );
+            if (Query.collides(guard, words).length) continue;
+            exitTarget = Bodies.rectangle(x, y, exitSize, exitSize);
+            exitContactTime = 0;
+            positionExit();
+            exitPortal.hidden = false;
+            if (!exitSoundPlayed) {
+              exitSoundPlayed = true;
+              exitSound.play().catch(() => {});
+            }
+            return;
+          }
+        }
+
+        function updateExitContact(dt, direction) {
+          const toward = exitTarget
+            ? Math.sign(exitTarget.position.x - WIDTH / 2)
+            : 0;
+          // Only sustained contact while steering toward the exit completes the scene.
+          const intentionalContact =
+            exitTarget &&
+            direction * toward > 0 &&
+            Query.collides(exitTarget, words).length > 0;
+          exitContactTime = intentionalContact ? exitContactTime + dt : 0;
+          if (exitContactTime < 0.15) return false;
+          finishScene();
+          return true;
+        }
+        let wheelInput = { left: 0, right: 0, at: -Infinity };
+        function input() {
+          const left =
+            Number(keys.has("ArrowLeft")) + Number(keys.has("ArrowUp"));
+          const right =
+            Number(keys.has("ArrowDown")) + Number(keys.has("ArrowRight"));
+          const wheels =
+            performance.now() - wheelInput.at <= 160
+              ? wheelInput
+              : { left: 0, right: 0 };
+          // Either direction of the left/right physical wheel pushes that side.
+          return Math.max(
+            -1,
+            Math.min(
+              1,
+              right - left + Math.abs(wheels.right) - Math.abs(wheels.left),
+            ),
+          );
+        }
+        function addSegment(previous) {
+          const body = Bodies.rectangle(WIDTH / 2, -H / 2, W, H, {
+            label: "word",
+            friction: 0.45,
+            frictionStatic: 0.7,
+            frictionAir: 0.012,
+            restitution: 0,
+            chamfer: { radius: W * 0.45, quality: 8 },
+            density: 0.001,
+            slop: 0.015,
+            sleepThreshold: 120,
+          });
+          // Preserve finite mass so this nozzle link can become dynamic when released.
+          Body.setStatic(body, true);
+          Composite.add(engine.world, body);
+          words.push(body);
+          if (previous) {
+            const joint = Constraint.create({
+              bodyA: previous,
+              pointA: { x: 0, y: -H / 2 },
+              bodyB: body,
+              pointB: { x: 0, y: H / 2 },
+              length: 0,
+              stiffness: 1,
+              damping: 0.35,
+            });
+            Composite.add(engine.world, joint);
+            joints.push(joint);
+          }
+          return body;
+        }
+        tail = addSegment(null);
+        function findGroundContacts() {
+          const contacts = new Map();
+          for (const { bodyA, bodyB, isActive } of engine.pairs.list) {
+            if (
+              !isActive ||
+              [bodyA, bodyB].some(
+                (body) => body.label === "wall" || body.label === "ceiling",
+              )
+            )
+              continue;
+            if (!contacts.has(bodyA)) contacts.set(bodyA, []);
+            if (!contacts.has(bodyB)) contacts.set(bodyB, []);
+            contacts.get(bodyA).push(bodyB);
+            contacts.get(bodyB).push(bodyA);
+          }
+          const grounded = new Set([walls[0]]);
+          const landed = new Set();
+          // Follow support through the pile so airborne crumbs cannot break the strand.
+          for (const support of grounded) {
+            for (const body of contacts.get(support) ?? []) {
+              if (body.label === "crumb") grounded.add(body);
+              if (body.label === "word" && !body.isStatic) landed.add(body);
+            }
+          }
+          let pileTop = HEIGHT;
+          for (const body of grounded) {
+            if (body.label === "crumb")
+              pileTop = Math.min(pileTop, body.bounds.min.y);
+          }
+          return { landed, pileTop };
+        }
+        function crumble(body) {
+          for (let index = joints.length - 1; index >= 0; index--) {
+            const joint = joints[index];
+            if (joint.bodyA !== body && joint.bodyB !== body) continue;
+            Composite.remove(engine.world, joint);
+            joints.splice(index, 1);
+          }
+          Composite.remove(engine.world, body);
+          words.splice(words.indexOf(body), 1);
+          const cos = Math.cos(body.angle);
+          const sin = Math.sin(body.angle);
+          for (const fragment of fragments) {
+            const width = fragment.width * scale;
+            const height = fragment.height * scale;
+            const x = (fragment.x + fragment.width / 2) * scale - W / 2;
+            const y = (fragment.y + fragment.height / 2) * scale - H / 2;
+            const crumb = Bodies.rectangle(
+              body.position.x + x * cos - y * sin,
+              body.position.y + x * sin + y * cos,
+              width * 0.9,
+              height * 0.9,
+              {
+                label: "crumb",
+                angle: body.angle,
+                friction: 0.85,
+                frictionStatic: 1,
+                frictionAir: 0.025,
+                restitution: 0,
+                sleepThreshold: 45,
+              },
+            );
+            Body.setVelocity(crumb, {
+              x: body.velocity.x * 0.3 + (Math.random() - 0.5) * 1.5,
+              y: Math.max(0, body.velocity.y * 0.25),
+            });
+            Body.setAngularVelocity(crumb, (Math.random() - 0.5) * 0.1);
+            crumbs.push({ body: crumb, fragment, width, height });
+            Composite.add(engine.world, crumb);
+          }
+        }
+        function step() {
+          const dt = STEP / 1000;
+          feed += FEED_SPEED * dt;
+          // Feed the newest link through a fixed nozzle, rather than dropping separate words.
+          Body.setPosition(tail, { x: WIDTH / 2, y: feed - H / 2 });
+          if (feed >= H) {
+            feed -= H;
+            Body.setStatic(tail, false);
+            Sleeping.set(tail, false);
+            Body.setVelocity(tail, { x: 0, y: FEED_SPEED / 60 });
+            Body.setAngularVelocity(tail, (Math.random() - 0.5) * 0.006);
+            tail = addSegment(tail);
+            Body.setPosition(tail, { x: WIDTH / 2, y: feed - H / 2 });
+          }
+          const direction = input();
+          if (direction) {
+            // Bend the emerging strand; the deposited part remains a physical pile.
+            for (
+              let i = Math.max(0, words.length - 10);
+              i < words.length - 1;
+              i++
+            ) {
+              const body = words[i];
+              Sleeping.set(body, false);
+              Body.applyForce(body, body.position, {
+                x: body.mass * direction * 0.0007,
+                y: 0,
+              });
+            }
+          }
+          Engine.update(engine, STEP);
+          if (updateExitContact(dt, direction)) return;
+          const { landed, pileTop } = findGroundContacts();
+          if (landed.size > 0 && shatterSound.paused) {
+            shatterSound.currentTime = 0;
+            shatterSound.play().catch(() => {});
+          }
+          for (const body of landed) crumble(body);
+          nearTopTime = pileTop <= HEIGHT * fullHeight ? nearTopTime + dt : 0;
+          if (nearTopTime >= fullHold) {
+            overflowElapsed = 0;
+            exitPortal.hidden = true;
+            overflowCaption.hidden = false;
+          }
+        }
+        function render() {
+          context.clearRect(0, 0, WIDTH, HEIGHT);
+          context.imageSmoothingEnabled = false;
+          context.fillStyle = "#fff";
+          context.fillRect(0, HEIGHT - 8, WIDTH, 4);
+          for (const body of words) {
+            if (body.bounds.max.y < 0 || body.bounds.min.y > HEIGHT) continue;
+            context.save();
+            context.translate(body.position.x, body.position.y);
+            context.rotate(body.angle);
+            context.drawImage(wordTexture, -W / 2, -H / 2, W, H);
+            context.restore();
+          }
+          for (const { body, fragment, width, height } of crumbs) {
+            if (body.bounds.max.y < 0 || body.bounds.min.y > HEIGHT) continue;
+            context.save();
+            context.translate(body.position.x, body.position.y);
+            context.rotate(body.angle);
+            context.drawImage(
+              wordTexture,
+              fragment.x * textureScale,
+              fragment.y * textureScale,
+              fragment.width * textureScale,
+              fragment.height * textureScale,
+              -width / 2,
+              -height / 2,
+              width,
+              height,
+            );
+            context.restore();
+          }
+        }
+        function animate(time) {
+          const elapsed =
+            lastTime === null ? 0 : Math.max(0, (time - lastTime) / 1000);
+          lastTime = time;
+          if (running && !document.hidden) {
+            if (overflowElapsed !== null) {
+              overflowElapsed += elapsed;
+              if (overflowElapsed >= captionHold) finishScene();
+            } else if (!guideShown) {
+              guideShown = true;
+              guide.hidden = false;
+              guide.setAttribute("aria-label", guideText);
+              window.midgeBitmapText.type(
+                [[guide.querySelector("canvas"), guideText]],
+                () => {
+                  guideTyped = true;
+                },
+              );
+            }
+            if (guideTyped && overflowElapsed === null) {
+              const guideElapsed = Math.min(guideHoldRemaining, elapsed);
+              guideHoldRemaining -= guideElapsed;
+              if (guideHoldRemaining === 0) {
+                guide.hidden = true;
+                const activeElapsed = elapsed - guideElapsed;
+                playElapsed += activeElapsed;
+                accumulator += Math.min(activeElapsed, 0.1) * 1000;
+                while (
+                  accumulator >= STEP &&
+                  running &&
+                  overflowElapsed === null
+                ) {
+                  step();
+                  accumulator -= STEP;
+                }
+                if (
+                  running &&
+                  overflowElapsed === null &&
+                  !exitTarget &&
+                  playElapsed >= secondsBeforeExit
+                )
+                  showExit();
+              }
+            }
+          }
+          render();
+          requestAnimationFrame(animate);
+        }
+        window.addEventListener("resize", () => {
+          const width = Math.round(screen.clientWidth),
+            height = Math.round(screen.clientHeight);
+          if (width === WIDTH && height === HEIGHT) return;
+          const dx = (width - WIDTH) / 2,
+            dy = height - HEIGHT,
+            oldHeight = HEIGHT;
+          for (const wall of walls) Composite.remove(engine.world, wall);
+          WIDTH = width;
+          HEIGHT = height;
+          canvas.width = WIDTH;
+          canvas.height = HEIGHT;
+          for (const body of [...words, ...crumbs.map(({ body }) => body)])
+            Body.translate(body, {
+              x: dx,
+              y: dy * Math.max(0, Math.min(1, body.position.y / oldHeight)),
+            });
+          Body.setPosition(tail, { x: WIDTH / 2, y: feed - H / 2 });
+          if (exitTarget) {
+            exitTarget = null;
+            exitContactTime = 0;
+            exitPortal.hidden = true;
+          }
+          walls = makeWalls();
+          Composite.add(engine.world, walls);
+          render();
+        });
+        window.addEventListener("keydown", (event) => {
+          if (
+            event.ctrlKey &&
+            event.shiftKey &&
+            event.code === "KeyS" &&
+            !event.altKey &&
+            !event.metaKey
+          ) {
+            event.preventDefault();
+            if (!event.repeat)
+              window.parent.postMessage(
+                { type: "midge-wheel-admin-toggle" },
+                window.location.origin === "null"
+                  ? "*"
+                  : window.location.origin,
+              );
+            return;
+          }
+          if (
+            !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
+              event.key,
+            ) ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey
+          )
+            return;
+          event.preventDefault();
+          if (running) keys.add(event.key);
+        });
+        window.addEventListener("keyup", (event) => keys.delete(event.key));
+        window.addEventListener("blur", () => keys.clear());
+        document.addEventListener("visibilitychange", () => {
+          syncMusic();
+          keys.clear();
+          lastTime = null;
+        });
+        window.addEventListener("message", (event) => {
+          if (
+            window.parent === window ||
+            event.source !== window.parent ||
+            event.origin !== parentOrigin
+          )
+            return;
+          if (event.data?.type === "midge-wheel-input") {
+            const { left, right } = event.data;
+            if (
+              running &&
+              Number.isFinite(left) &&
+              Number.isFinite(right) &&
+              Math.abs(left) <= 1 &&
+              Math.abs(right) <= 1
+            ) {
+              wheelInput = { left, right, at: performance.now() };
+            }
+            return;
+          }
+          if (event.data?.type !== "midge-mini-state") return;
+          running = event.data.running === true && !finished;
+          syncMusic();
+          keys.clear();
+          lastTime = null;
+          wheelInput = { left: 0, right: 0, at: -Infinity };
+        });
+        render();
+        requestAnimationFrame(animate);
+      })();
+    </script>
+  </body>
+</html>

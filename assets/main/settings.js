@@ -1,5 +1,5 @@
 'use strict';
-window.mayflySettings = (() => {
+window.midgeSettings = (() => {
   const KEY='thismidge-settings-v1',DEFAULT_SECONDS=60;
   const valid=value=>Number.isInteger(value)&&value>=1&&value<=86400;
   let lifeSeconds=DEFAULT_SECONDS;

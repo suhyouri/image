@@ -1,49 +1,344 @@
 <!doctype html>
 <html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>2단계: 애쓰기 · This Midge</title>
-  <style>
-    html, body { width: 100%; height: 100%; margin: 0; background: #000; }
-    img { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
-    h1 { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; }
-    h1 canvas { display: block; width: auto; height: min(36px, 7vw); image-rendering: pixelated; filter: drop-shadow(2px 2px #000) drop-shadow(-1px -1px #000); }
-    [hidden] { display: none; }
-  </style>
-</head>
-<body>
-  <img alt="1단계에서 2단계로 넘어가는 장면">
-  <h1 aria-label="2단계: 애쓰기" hidden><canvas aria-hidden="true"></canvas></h1>
-  <script src="./assets/fonts/unicode-asian.js"></script>
-  <script src="./assets/fonts/bitmap-text.js"></script>
-  <script>
-    const animation = document.querySelector('img');
-    const heading = document.querySelector('h1');
-    const canvas = heading.querySelector('canvas');
-    const title = heading.getAttribute('aria-label');
-    function showTitle() {
-      animation.hidden = true;
-      heading.hidden = false;
-      window.mayflyBitmapText.type([[canvas, title]]);
-    }
-    window.addEventListener('message', event => {
-      if (event.source === window.parent && event.data?.type === 'mayfly-chapter-title-start') showTitle();
-    });
-    const ready = () => {
-      if (window.parent === window) {
-        setTimeout(showTitle, 3630);
-        return;
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Transition-01 · This Midge</title>
+    <link rel="stylesheet" href="./assets/main/chapter-captions.css" />
+    <style>
+      @font-face {
+        font-family: "Midge Gulim";
+        src: url("./assets/fonts/gulim.woff2") format("woff2");
+        font-style: normal;
+        font-weight: 400;
+        font-display: block;
       }
-      const origin = location.protocol === 'file:' ? '*' : location.origin;
-      window.parent.postMessage({ type: 'mayfly-chapter-transition-ready' }, origin);
-    };
-    animation.addEventListener('load', ready, { once: true });
-    animation.addEventListener('error', () => {
-      animation.hidden = true;
-      ready();
-    }, { once: true });
-    animation.src = './assets/images/transitions/transition_01.gif';
-  </script>
-</body>
+      body {
+        overflow: hidden;
+      }
+      :is(#animation, #preview-video) {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        image-rendering: pixelated;
+      }
+      :is(
+        #animation[src$="/transition_01_disapear.gif"],
+        #preview-video[data-midge]
+      ) {
+        inset: 50% auto auto 50%;
+        width: min(202.5px, 100vw);
+        height: auto;
+        max-height: 100%;
+        transform: translate(-50%, -50%);
+        image-rendering: auto;
+      }
+      #light-title {
+        inset: 0;
+        place-content: center;
+        pointer-events: none;
+      }
+      #light-title canvas {
+        height: min(60px, 5.859375vw, 10dvh);
+        padding: min(16px, 1.5625vw) min(32px, 3.125vw);
+        background: transparent;
+        image-rendering: auto;
+      }
+      #chapter-title canvas {
+        height: min(36px, 4vw);
+        image-rendering: pixelated;
+      }
+      #subtitles {
+        inset: auto 4.6875% 5%;
+        justify-items: center;
+        background: transparent;
+        padding: min(10px, 1vw) min(24px, 2.3vw);
+      }
+      #subtitles canvas {
+        height: min(60px, 5.859375vw, 10dvh);
+        image-rendering: auto;
+        max-width: 100%;
+        object-fit: contain;
+      }
+      body:has(#timeline:not([hidden])) #subtitles {
+        bottom: calc(5% + 44px);
+      }
+      #timeline {
+        position: absolute;
+        z-index: 1;
+        inset: auto 0 0;
+        min-height: 44px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        box-sizing: border-box;
+        padding: 6px 12px;
+        background: #141414;
+        color: #fff;
+        font:
+          13px system-ui,
+          sans-serif;
+      }
+      #timeline[hidden] {
+        display: none;
+      }
+      #timeline input {
+        flex: 1;
+        min-width: 0;
+        accent-color: #69b9ff;
+      }
+      #timeline output {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <img id="animation" alt="" hidden />
+    <video
+      id="preview-video"
+      muted
+      playsinline
+      aria-hidden="true"
+      hidden
+    ></video>
+    <div id="light-title" class="caption" aria-label="빛" hidden>
+      <canvas aria-hidden="true"></canvas>
+    </div>
+    <div id="subtitles" class="caption" role="status" hidden></div>
+    <h1 id="chapter-title" class="caption" hidden></h1>
+    <div id="timeline" role="group" aria-label="장면 테스트 재생" hidden>
+      <button id="preview-play" type="button">일시정지</button>
+      <input
+        id="preview-position"
+        type="range"
+        min="0"
+        step="10"
+        value="0"
+        aria-label="재생 위치"
+      />
+      <output id="preview-time" aria-hidden="true"></output>
+      <button id="preview-exit" type="button">게임으로</button>
+    </div>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js?v=bitmap-only4"></script>
+    <script src="./assets/main/chapter-captions.js?v=audio-completion7"></script>
+    <script src="./assets/main/transition-preview.js?v=audio-playback8"></script>
+    <script src="./assets/main/world.js?v=timeline2"></script>
+    <script>
+      "use strict";
+
+      // transition_01 하단 자막 전용 설정. 다른 장면의 폰트에는 적용되지 않습니다.
+      // 화면 표시 크기는 위의 #subtitles canvas { height: ... }에서 조절합니다.
+      const subtitleStyle = {
+        font: 'italic 72px "Midge Gulim", Gulim, "굴림", AppleGothic, sans-serif',
+        color: "#ffff00",
+        outlineColor: "#000",
+        outlineWidth: 14,
+        canvasHeight: 84,
+        padding: 6,
+        characterDelayMs: 150,
+      };
+      function createMovieTextRenderer(style) {
+        const characters = (value) =>
+          Array.from(value.normalize("NFC").replace(/\s*\n\s*/g, " "));
+        function draw(canvas, value, visibleCount = Infinity) {
+          const letters = characters(value);
+          const text = letters.join("");
+          const visibleText = letters
+            .slice(0, Math.max(0, visibleCount))
+            .join("");
+          let context = canvas.getContext("2d");
+          context.font = style.font;
+          canvas.width = Math.max(
+            1,
+            Math.ceil(context.measureText(text).width) + style.padding * 2,
+          );
+          canvas.height = style.canvasHeight;
+          context = canvas.getContext("2d");
+          context.font = style.font;
+          context.textBaseline = "middle";
+          context.lineJoin = "round";
+          context.lineWidth = style.outlineWidth;
+          context.strokeStyle = style.outlineColor;
+          context.fillStyle = style.color;
+          context.strokeText(visibleText, style.padding, canvas.height / 2);
+          context.fillText(visibleText, style.padding, canvas.height / 2);
+        }
+        function type(parts, onComplete) {
+          const letters = parts.map(([canvas, text]) => {
+            draw(canvas, text, 0);
+            return { canvas, text, count: characters(text).length };
+          });
+          let part = 0,
+            shown = 0,
+            timer;
+          function reveal() {
+            const { canvas, text, count } = letters[part];
+            shown++;
+            draw(canvas, text, shown);
+            if (shown >= count) {
+              part++;
+              shown = 0;
+            }
+            if (part === letters.length) onComplete?.();
+            else timer = setTimeout(reveal, style.characterDelayMs);
+          }
+          if (letters.length)
+            timer = setTimeout(reveal, style.characterDelayMs);
+          else onComplete?.();
+          return () => clearTimeout(timer);
+        }
+        return { draw, type, reveal: draw };
+      }
+      const subtitleRenderer = createMovieTextRenderer(subtitleStyle);
+      // 실제 표시 크기와 화면의 좌우 여백을 반영해 문장을 줄 단위로 나눕니다.
+      subtitleRenderer.wrapRows = (value) => {
+        const width = document.documentElement.clientWidth;
+        const height = window.innerHeight;
+        const displayedHeight = Math.min(60, width * 0.05859375, height * 0.1);
+        const horizontalPadding = Math.min(24, width * 0.023);
+        const available = Math.max(1, width * 0.90625 - horizontalPadding * 2);
+        const scale = displayedHeight / subtitleStyle.canvasHeight;
+        const brush = document.createElement("canvas").getContext("2d");
+        brush.font = subtitleStyle.font;
+        const fits = (text) =>
+          (brush.measureText(text).width +
+            subtitleStyle.padding * 2 +
+            subtitleStyle.outlineWidth) *
+            scale <=
+          available;
+        return value.split(/<br\s*\/?>|\r?\n/i).flatMap((line) => {
+          const rows = [];
+          let row = "";
+          for (const word of line.trim().split(/\s+/)) {
+            const candidate = row ? `${row} ${word}` : word;
+            if (fits(candidate)) {
+              row = candidate;
+              continue;
+            }
+            if (row) rows.push(row);
+            row = "";
+            // 공백이 없는 긴 단어도 화면 밖으로 넘치지 않도록 처리합니다.
+            for (const letter of Array.from(word)) {
+              if (row && !fits(row + letter)) {
+                rows.push(row);
+                row = "";
+              }
+              row += letter;
+            }
+          }
+          if (row || !rows.length) rows.push(row);
+          return rows;
+        });
+      };
+      const titleStyle = {
+        ...subtitleStyle,
+        font: '72px "Midge Gulim", Gulim, "굴림", AppleGothic, sans-serif',
+        color: "#fff",
+        padding: 12,
+      };
+      const titleRenderer = createMovieTextRenderer(titleStyle);
+      const movieFontReady = document.fonts.load(subtitleStyle.font);
+      const animation = document.getElementById("animation");
+      const lightTitle = document.getElementById("light-title");
+      const hold = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const streetlightCaption =
+        "가로등같은 인공 불빛을 만나면\n문제가 생긴다.";
+      const exhaustionCaption = "체력이 소진되어 지쳐 죽거나,";
+      const introDuration = 5000;
+      const timeline = new URLSearchParams(location.search).get("timeline");
+      const showTimeline =
+        timeline === "1" ||
+        (timeline === null &&
+          window.parent === window &&
+          PREVIEW_TRANSITION_01);
+      const visuals = [
+        { file: "transition_01", zoomDuration: 28240, loop: true },
+        {
+          file: "transition_01_1",
+          zoomDuration: 89520,
+          cue: streetlightCaption,
+        },
+        { file: "transition_01_disapear", cue: exhaustionCaption, midge: true },
+      ];
+      let zoom;
+
+      async function showGif({ file, zoomDuration }) {
+        const src = `./scenes/transition_01/${file}.gif`;
+        zoom?.cancel();
+        animation.hidden = false;
+        animation.src = src;
+        await animation.decode().catch(() => {});
+        if (
+          zoomDuration &&
+          animation.getAttribute("src") === src &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches
+        ) {
+          zoom = animation.animate(
+            [{ transform: "scale(1)" }, { transform: "scale(1.35)" }],
+            { duration: zoomDuration, fill: "forwards" },
+          );
+        }
+      }
+
+      async function showLightTitle() {
+        lightTitle.hidden = false;
+        titleRenderer.draw(lightTitle.querySelector("canvas"), "빛 Light");
+        await hold(introDuration);
+        lightTitle.hidden = true;
+      }
+
+      movieFontReady.then(() =>
+        window.midgeChapterCaptions({
+          subtitleRenderer,
+
+          preview: showTimeline
+            ? async (timing) => {
+                await movieFontReady;
+
+                return window.midgeTransitionPreview({
+                  ...timing,
+                  introDuration,
+                  visuals,
+                  subtitleRenderer,
+                  titleRenderer: window.midgeBitmapText,
+                  introRenderer: titleRenderer,
+
+                });
+              }
+            : undefined,
+          async beforeCaptions() {
+            await movieFontReady;
+
+            showGif(visuals[0]);
+            await showLightTitle();
+          },
+          beforeCaption(text) {
+            const visual = visuals.find((clip) => clip.cue === text);
+            if (visual) return showGif(visual);
+          },
+          beforeEnding() {
+            zoom?.cancel();
+            animation.hidden = true;
+          },
+          endingTitle: "2단계: 애쓰기",
+          captions: [
+            "빛에 달려드는 날벌레는\n빛이 오는 방향을 하늘이라고 여기고,\n등이 하늘을 향하도록\n비행자세를 바꿔 균형을 잡는다.",
+            "이를 배광반사(dorsal light response)라고 부른다.",
+            "빛을 향해 날아가겠다고\n선택하는 것이라기보다\n몸이 무의식적으로 빛에 반응해\n방향을 조정한다.",
+            "중력에 영향을 덜 받기 때문에\n빛으로 위아래를 구분한다.",
+            streetlightCaption,
+            "가로등은 하늘에 비하면\n하나의 점에 가깝다.",
+            "등 뒤에 빛을 두려고\n궤도를 수정하다 보면\n불빛 주변을 빙글빙글 돌며\n나선형 비행을 하거나,\n추락하거나,\n부딪히는 이상 행동을 보이게 된다.",
+            "빛으로 가려던 것이 아니라\n몸의 방향을 잡으려다가\n비행 자체가 망가지는 것에 가깝다.",
+            exhaustionCaption,
+            "열에 타죽거나...",
+          ],
+        }),
+      );
+    </script>
+  </body>
 </html>

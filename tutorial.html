@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>비행 연습 · This Midge</title>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <style>
       * {
         box-sizing: border-box;
@@ -46,8 +47,50 @@
         margin: 0;
       }
       #opening canvas {
-        height: 3.125cqw;
+        height: 3.515625cqw;
         width: auto;
+      }
+      #eye-opening,
+      #eye-opening img,
+      #eye-blink {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #eye-opening {
+        background: #000;
+      }
+      #eye-opening img {
+        object-fit: contain;
+        image-rendering: pixelated;
+      }
+      #eye-pixel {
+        position: absolute;
+        width: 0.390625cqw;
+        height: 0.390625cqw;
+        background: #ff84d3;
+      }
+      #eye-caption {
+        position: absolute;
+        left: 50%;
+        bottom: 6%;
+        transform: translateX(-50%);
+        margin: 0;
+        padding: 1.171875cqw 1.953125cqw;
+        background: #000;
+      }
+      #eye-caption canvas {
+        width: auto;
+        height: 3.515625cqw;
+      }
+      #eye-caption.chapter-title {
+        top: 50%;
+        bottom: auto;
+        transform: translate(-50%, -50%);
+      }
+      #eye-caption.chapter-title canvas {
+        height: 3.125cqw;
       }
       #caption {
         position: absolute;
@@ -60,7 +103,7 @@
         background: #000;
       }
       #caption canvas {
-        height: 2.65cqw;
+        height: 3.515625cqw;
         width: auto;
       }
       .sr-only {
@@ -81,14 +124,33 @@
       <canvas id="scene" width="1024" height="600" aria-hidden="true"></canvas>
       <p id="opening"><canvas aria-hidden="true"></canvas></p>
       <section id="caption" aria-label="튜토리얼 자막" hidden></section>
-      <canvas id="sprite-layer" width="1024" height="600" aria-hidden="true"></canvas>
+      <canvas
+        id="sprite-layer"
+        width="1024"
+        height="600"
+        aria-hidden="true"
+      ></canvas>
+      <section id="eye-opening" aria-label="게임 도입부" hidden>
+        <img src="./scenes/tutorial/index_eye.png" alt="" hidden />
+        <span id="eye-pixel" aria-hidden="true" hidden></span>
+        <p id="eye-caption" role="status" hidden>
+          <span class="sr-only"></span><canvas aria-hidden="true"></canvas>
+        </p>
+        <canvas
+          id="eye-blink"
+          width="256"
+          height="150"
+          aria-hidden="true"
+          hidden
+        ></canvas>
+      </section>
       <p id="controls" class="sr-only">
         왼쪽 휠은 왼쪽 날개, 오른쪽 휠은 오른쪽 날개를 움직입니다. 키보드에서는
         왼쪽 방향키와 위 방향키가 왼쪽 휠, 오른쪽 방향키와 아래 방향키가 오른쪽
-        휠입니다. 방향키를 하나만 누르면 왼쪽과 아래는 반시계 방향, 위와 오른쪽은
-        시계 방향으로 회전합니다. 왼쪽과 오른쪽 방향키를
-        함께 누르면 전진하고, 위와 아래를 함께 누르면 후진합니다. 왼쪽과 아래는
-        왼쪽으로 회전하고, 위와 오른쪽은 오른쪽으로 회전합니다.
+        휠입니다. 방향키를 하나만 누르면 왼쪽과 아래는 반시계 방향, 위와
+        오른쪽은 시계 방향으로 회전합니다. 왼쪽과 오른쪽 방향키를 함께 누르면
+        전진하고, 위와 아래를 함께 누르면 후진합니다. 왼쪽과 아래는 왼쪽으로
+        회전하고, 위와 오른쪽은 오른쪽으로 회전합니다.
       </p>
       <p id="status" class="sr-only" role="status"></p>
     </main>
@@ -98,6 +160,12 @@
       "use strict";
 
       const introText = "나에게서 도망쳐서 나에게 도착할 수 있을까...";
+      const eyeLines = [
+        "‘아! 눈에 뭐가 들어갔어!’",
+        "눈에 들어간 작은 날벌레. . .",
+        "여기서 나갈 길을 찾을 수 있을까?",
+      ];
+      const chapterTitle = "1단계: 곧 나아질거야.";
       const instructions = [
         ["왼쪽 휠은 왼쪽 날개를 담당합니다.", "왼쪽 휠만 한번 돌려보세요."],
         ["오른쪽 휠은 오른쪽 날개를 담당하죠.", "오른쪽 휠만 한번 돌려보세요."],
@@ -107,12 +175,14 @@
       ];
       const stage = document.getElementById("scene");
       const context = stage.getContext("2d", { alpha: false });
-      const spriteContext = document.getElementById("sprite-layer").getContext("2d");
+      const spriteContext = document
+        .getElementById("sprite-layer")
+        .getContext("2d");
       const opening = document.getElementById("opening");
       const openingText = opening.querySelector("canvas");
       const caption = document.getElementById("caption");
       const status = document.getElementById("status");
-      const drawText = window.mayflyBitmapText.draw;
+      const drawText = window.midgeBitmapText.draw;
       const { width, height } = stage;
       const clover = new Image();
       const effect = new Image();
@@ -120,9 +190,10 @@
       const trailWidth = 32;
       const trailSpacing = 28;
       const trailLife = 0.65; // 잔상이 사라지는 시간(초)
-      const characterTime = 200; // 한 글자당 표시 간격(ms)
+      const { characterDelayMs } = window.midgeBitmapText;
       const openingHold = 1150;
-      const introEnd = introText.length * characterTime + openingHold;
+      const introEnd = introText.length * characterDelayMs + openingHold;
+      const endingHold = 1800;
       const practiceTime = 0.6;
       const reversePracticeTime = 5;
       const turnSpeed = 1.25; // radians per second
@@ -139,16 +210,169 @@
       const trail = [];
       const arrowKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
       const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+      const embedded = window.parent !== window;
+      const hasEyeScene =
+        new URLSearchParams(location.search).get("opening") === "1";
+      const parentOrigin =
+        location.protocol === "file:" ? "null" : location.origin;
+      const targetOrigin = parentOrigin === "null" ? "*" : parentOrigin;
 
       let wheelInput = { left: 0, right: 0, time: -Infinity };
       let running = true;
       let step = -1;
       let practiced = 0;
       let introElapsed = 0;
+      let awaitingEyeScene = false;
       let typed = -1;
       let lastTime;
       let time = 0;
       let distanceToStamp = 0;
+
+      const eyeOpening = document.getElementById("eye-opening");
+      const eyeImage = eyeOpening.querySelector("img");
+      const eyePixel = document.getElementById("eye-pixel");
+      const eyeCaption = document.getElementById("eye-caption");
+      const eyeCaptionText = eyeCaption.querySelector("canvas");
+      const eyeCaptionLabel = eyeCaption.querySelector("span");
+      const eyeBlink = document.getElementById("eye-blink");
+      const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+      const hold = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const eyePath = [
+        [
+          [90, 82],
+          [78, 83],
+          [66, 70],
+          [59, 54],
+        ],
+        [
+          [59, 54],
+          [55, 41],
+          [62, 42],
+          [63, 48],
+        ],
+        [
+          [63, 48],
+          [65, 53],
+          [61, 53],
+          [59, 54],
+        ],
+        [
+          [59, 54],
+          [52, 57],
+          [48, 45],
+          [41, 33],
+        ],
+      ];
+      const eyePoints = eyePath.flatMap((curve) =>
+        Array.from({ length: 21 }, (_, index) => {
+          const t = index / 20;
+          const u = 1 - t;
+          const weights = [u ** 3, 3 * u ** 2 * t, 3 * u * t ** 2, t ** 3];
+          const [x, y] = [0, 1].map((axis) =>
+            curve.reduce(
+              (value, point, i) => value + point[axis] * weights[i],
+              0,
+            ),
+          );
+          return { left: `${x}%`, top: `${y}%` };
+        }),
+      );
+      const eyeBayer = [
+        0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4,
+        36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33,
+        9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63,
+        31, 55, 23, 61, 29, 53, 21,
+      ];
+
+      function typeEyeCaption(text) {
+        eyeCaptionLabel.textContent = text;
+        return new Promise((resolve) =>
+          window.midgeBitmapText.type([[eyeCaptionText, text]], resolve),
+        );
+      }
+
+      function closeEye() {
+        if (reducedMotion.matches) return Promise.resolve();
+        const blink = eyeBlink.getContext("2d");
+        const { width, height } = eyeBlink;
+        eyeBlink.hidden = false;
+        return new Promise((resolve) => {
+          const start = performance.now();
+          function draw(now) {
+            const progress = clamp((now - start) / 360, 0, 1);
+            const eased = progress ** 2 * (3 - 2 * progress);
+            const gap = (height / 2 + 1) * (1 - eased) - 0.5;
+            const arc = height * 0.24 * 4 * eased * (1 - eased);
+            const centerY = height / 2 + arc * 0.22;
+            const pixels = blink.createImageData(width, height);
+            for (let y = 0; y < height; y++) {
+              for (let x = 0; x < width; x++) {
+                const horizontal = (2 * (x + 0.5)) / width - 1;
+                const lidGap = gap - arc * horizontal ** 2;
+                const density = Math.abs(y + 0.5 - centerY) - lidGap + 0.5;
+                if (density > (eyeBayer[(y % 8) * 8 + (x % 8)] + 0.5) / 64) {
+                  pixels.data[(y * width + x) * 4 + 3] = 255;
+                }
+              }
+            }
+            blink.putImageData(pixels, 0, 0);
+            if (progress < 1) requestAnimationFrame(draw);
+            else {
+              eyeBlink.hidden = true;
+              resolve();
+            }
+          }
+          requestAnimationFrame(draw);
+        });
+      }
+
+      async function playEyeScene() {
+        awaitingEyeScene = true;
+        opening.hidden = true;
+        eyeOpening.hidden = false;
+        await eyeImage.decode().catch(() => {});
+        eyeImage.hidden = false;
+        eyePixel.hidden = false;
+        Object.assign(eyePixel.style, eyePoints.at(-1));
+        if (!reducedMotion.matches) {
+          await eyePixel.animate(eyePoints, { duration: 1800 }).finished;
+        }
+        eyeCaption.hidden = false;
+        await typeEyeCaption(eyeLines[0]);
+        await hold(650);
+        await closeEye();
+        eyePixel.hidden = true;
+        eyeImage.hidden = true;
+        for (const text of eyeLines.slice(1)) {
+          await typeEyeCaption(text);
+          await hold(2500);
+        }
+        eyeOpening.hidden = true;
+        eyeCaption.hidden = true;
+        awaitingEyeScene = false;
+        keys.clear();
+        wheelInput.time = -Infinity;
+        lastTime = undefined;
+        showStep(0);
+      }
+
+      async function finishTutorial() {
+        await hold(endingHold);
+        eyeCaption.classList.add("chapter-title");
+        eyeCaption.hidden = false;
+        eyeOpening.hidden = false;
+        await typeEyeCaption(chapterTitle);
+        await hold(1700);
+        if (embedded) {
+          // Keep the chapter title visible until the parent hides the iframe.
+          window.parent.postMessage(
+            { type: "midge-tutorial-complete" },
+            targetOrigin,
+          );
+        } else {
+          eyeOpening.hidden = true;
+        }
+      }
 
       // 각 PNG의 날개 연결점과 화면 밖 판정에 쓰는 픽셀 외곽선입니다.
       const leftWing = {
@@ -156,14 +380,52 @@
         joint: [-11, 0],
         pivot: [243, 59],
         hull: [
-          [1, 22], [2, 18], [4, 15], [5, 14], [11, 9], [17, 6],
-          [26, 4], [46, 1], [49, 1], [67, 2], [76, 3], [99, 6],
-          [105, 7], [130, 12], [139, 14], [164, 20], [200, 29], [214, 33],
-          [231, 39], [235, 41], [238, 43], [240, 45], [243, 53], [244, 56],
-          [244, 64], [243, 66], [229, 85], [208, 106], [190, 118], [182, 123],
-          [174, 127], [162, 132], [147, 137], [136, 140], [128, 141], [118, 142],
-          [104, 142], [96, 141], [89, 139], [83, 136], [80, 133], [8, 41],
-          [6, 38], [3, 33], [2, 31], [1, 27],
+          [1, 22],
+          [2, 18],
+          [4, 15],
+          [5, 14],
+          [11, 9],
+          [17, 6],
+          [26, 4],
+          [46, 1],
+          [49, 1],
+          [67, 2],
+          [76, 3],
+          [99, 6],
+          [105, 7],
+          [130, 12],
+          [139, 14],
+          [164, 20],
+          [200, 29],
+          [214, 33],
+          [231, 39],
+          [235, 41],
+          [238, 43],
+          [240, 45],
+          [243, 53],
+          [244, 56],
+          [244, 64],
+          [243, 66],
+          [229, 85],
+          [208, 106],
+          [190, 118],
+          [182, 123],
+          [174, 127],
+          [162, 132],
+          [147, 137],
+          [136, 140],
+          [128, 141],
+          [118, 142],
+          [104, 142],
+          [96, 141],
+          [89, 139],
+          [83, 136],
+          [80, 133],
+          [8, 41],
+          [6, 38],
+          [3, 33],
+          [2, 31],
+          [1, 27],
         ],
       };
       const rightWing = {
@@ -171,14 +433,53 @@
         joint: [11, 0],
         pivot: [2, 58],
         hull: [
-          [1, 55], [2, 50], [6, 45], [9, 42], [18, 38], [32, 33],
-          [35, 32], [54, 27], [70, 23], [99, 16], [118, 12], [133, 9],
-          [149, 6], [171, 3], [194, 1], [196, 1], [205, 2], [221, 4],
-          [229, 6], [232, 7], [241, 13], [242, 14], [244, 17], [246, 22],
-          [246, 24], [245, 30], [242, 37], [239, 41], [168, 132], [163, 137],
-          [160, 139], [154, 141], [148, 142], [123, 142], [116, 141], [106, 139],
-          [95, 136], [89, 134], [82, 131], [60, 120], [46, 111], [38, 105],
-          [32, 100], [19, 87], [11, 77], [3, 66], [1, 62],
+          [1, 55],
+          [2, 50],
+          [6, 45],
+          [9, 42],
+          [18, 38],
+          [32, 33],
+          [35, 32],
+          [54, 27],
+          [70, 23],
+          [99, 16],
+          [118, 12],
+          [133, 9],
+          [149, 6],
+          [171, 3],
+          [194, 1],
+          [196, 1],
+          [205, 2],
+          [221, 4],
+          [229, 6],
+          [232, 7],
+          [241, 13],
+          [242, 14],
+          [244, 17],
+          [246, 22],
+          [246, 24],
+          [245, 30],
+          [242, 37],
+          [239, 41],
+          [168, 132],
+          [163, 137],
+          [160, 139],
+          [154, 141],
+          [148, 142],
+          [123, 142],
+          [116, 141],
+          [106, 139],
+          [95, 136],
+          [89, 134],
+          [82, 131],
+          [60, 120],
+          [46, 111],
+          [38, 105],
+          [32, 100],
+          [19, 87],
+          [11, 77],
+          [3, 66],
+          [1, 62],
         ],
       };
       const body = {
@@ -186,8 +487,18 @@
         joint: [0, 0],
         pivot: [60, 116],
         hull: [
-          [0, 219], [7, 1], [8, 0], [113, 0], [122, 221], [122, 223],
-          [121, 225], [64, 321], [60, 325], [58, 325], [57, 324], [0, 222],
+          [0, 219],
+          [7, 1],
+          [8, 0],
+          [113, 0],
+          [122, 221],
+          [122, 223],
+          [121, 225],
+          [64, 321],
+          [60, 325],
+          [58, 325],
+          [57, 324],
+          [0, 222],
         ],
       };
 
@@ -195,9 +506,17 @@
         const angle = flight.heading - imageHeading;
         const cos = Math.cos(angle) * spriteScale;
         const sin = Math.sin(angle) * spriteScale;
-        const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+        const bounds = {
+          left: Infinity,
+          right: -Infinity,
+          top: Infinity,
+          bottom: -Infinity,
+        };
 
-        function include({ hull, joint: [jx, jy], pivot: [px, py] }, wingAngle) {
+        function include(
+          { hull, joint: [jx, jy], pivot: [px, py] },
+          wingAngle,
+        ) {
           const wingCos = Math.cos(wingAngle);
           const wingSin = Math.sin(wingAngle);
           for (const [x, y] of hull) {
@@ -219,7 +538,13 @@
       }
 
       function reenterFromOppositeEdge(dx, dy) {
-        if (flight.x >= 0 && flight.x <= width && flight.y >= 0 && flight.y <= height) return;
+        if (
+          flight.x >= 0 &&
+          flight.x <= width &&
+          flight.y >= 0 &&
+          flight.y <= height
+        )
+          return;
         const bounds = spriteBounds();
         const leftExit = dx < 0 ? -flight.x - bounds.right : 0;
         const rightExit = dx > 0 ? flight.x + bounds.left - width : 0;
@@ -239,7 +564,10 @@
           } else {
             flight.x = clamp(flight.x, leftLimit, rightLimit);
           }
-        } else if (bottomExit > 0 || (sideExit > 0 && flight.y > height && dy > 0)) {
+        } else if (
+          bottomExit > 0 ||
+          (sideExit > 0 && flight.y > height && dy > 0)
+        ) {
           flight.y = Math.max(bottomExit, sideExit) - bounds.bottom;
           flight.x = clamp(width - flight.x, leftLimit, rightLimit);
         } else if (leftExit > 0) {
@@ -263,6 +591,9 @@
           }),
         );
         status.textContent = instructions[index].join(" ");
+        if ((embedded || hasEyeScene) && index === instructions.length - 1) {
+          finishTutorial();
+        }
       }
 
       function getWheels(now) {
@@ -330,7 +661,7 @@
           flight.y += dy;
           reenterFromOppositeEdge(dx, dy);
         } else if (bothActive) {
-          flight.heading += (right - left) * turnSpeed * dt / 2;
+          flight.heading += ((right - left) * turnSpeed * dt) / 2;
         } else if (leftActive) {
           flight.heading -= left * turnSpeed * dt;
         } else if (rightActive) {
@@ -365,18 +696,31 @@
         if (ending) {
           const imageWidth = Math.round(width * cloverScale);
           const imageHeight = Math.round(height * cloverScale);
-          context.drawImage(clover, (width - imageWidth) / 2, center.y - imageHeight / 2, imageWidth, imageHeight);
+          context.drawImage(
+            clover,
+            (width - imageWidth) / 2,
+            center.y - imageHeight / 2,
+            imageWidth,
+            imageHeight,
+          );
         }
         if (ending) return;
 
         while (trail.length && time - trail[0].time >= trailLife) trail.shift();
-        const trailHeight = trailWidth * effect.naturalHeight / effect.naturalWidth;
+        const trailHeight =
+          (trailWidth * effect.naturalHeight) / effect.naturalWidth;
         for (const stamp of trail) {
           spriteContext.save();
           spriteContext.globalAlpha = 1 - (time - stamp.time) / trailLife;
           spriteContext.translate(stamp.x, stamp.y);
           spriteContext.rotate(stamp.angle);
-          spriteContext.drawImage(effect, -trailWidth / 2, 0, trailWidth, trailHeight);
+          spriteContext.drawImage(
+            effect,
+            -trailWidth / 2,
+            0,
+            trailWidth,
+            trailHeight,
+          );
           spriteContext.restore();
         }
         paintMidge(flight.x, flight.y);
@@ -399,18 +743,19 @@
         lastTime = now;
         if (running && !document.hidden) {
           time += dt;
-          if (step === -1) {
+          if (step === -1 && !awaitingEyeScene) {
             introElapsed += dt * 1000;
             const count = Math.min(
               introText.length,
-              Math.floor(introElapsed / characterTime),
+              Math.floor(introElapsed / characterDelayMs),
             );
             if (count !== typed) {
               drawText(openingText, introText.slice(0, count));
               typed = count;
             }
             if (introElapsed >= introEnd) {
-              showStep(0);
+              if (hasEyeScene) playEyeScene();
+              else showStep(0);
             }
           }
           if (step >= 0) {
@@ -424,6 +769,23 @@
       }
 
       window.addEventListener("keydown", (event) => {
+        if (
+          embedded &&
+          event.ctrlKey &&
+          event.shiftKey &&
+          event.code === "KeyS" &&
+          !event.altKey &&
+          !event.metaKey
+        ) {
+          event.preventDefault();
+          if (!event.repeat) {
+            window.parent.postMessage(
+              { type: "midge-wheel-admin-toggle" },
+              targetOrigin,
+            );
+          }
+          return;
+        }
         if (
           !arrowKeys.includes(event.key) ||
           event.metaKey ||
@@ -441,10 +803,15 @@
         lastTime = undefined;
       });
       window.addEventListener("message", (event) => {
-        if (window.parent === window || event.source !== window.parent) return;
+        if (
+          !embedded ||
+          event.source !== window.parent ||
+          event.origin !== parentOrigin
+        )
+          return;
         const message = event.data;
         if (
-          message?.type === "mayfly-wheel-input" &&
+          message?.type === "midge-wheel-input" &&
           Number.isFinite(message.left) &&
           Number.isFinite(message.right)
         ) {
@@ -453,7 +820,7 @@
             right: message.right,
             time: performance.now(),
           };
-        } else if (message?.type === "mayfly-mini-state") {
+        } else if (message?.type === "midge-mini-state") {
           running = message.running === true;
           keys.clear();
           wheelInput.time = -Infinity;
@@ -465,14 +832,14 @@
       context.fillRect(0, 0, width, height);
       context.imageSmoothingEnabled = false;
       spriteContext.imageSmoothingEnabled = false;
-      leftWing.image.src = "./assets/images/common/left_wing.png";
-      rightWing.image.src = "./assets/images/common/right_wing.png";
-      body.image.src = "./assets/images/common/midge_middle.png";
-      clover.src = "./assets/images/common/clover-1024x600.png";
-      effect.src = "./assets/images/common/effect.png";
+      leftWing.image.src = "./scenes/shared/left_wing.png";
+      rightWing.image.src = "./scenes/shared/right_wing.png";
+      body.image.src = "./scenes/shared/midge_middle.png";
+      clover.src = "./scenes/tutorial/clover.png";
+      effect.src = "./scenes/tutorial/effect.png";
       Promise.all(
-        [leftWing.image, rightWing.image, body.image, clover, effect].map((image) =>
-          image.decode(),
+        [leftWing.image, rightWing.image, body.image, clover, effect].map(
+          (image) => image.decode(),
         ),
       )
         .then(() => {

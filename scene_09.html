@@ -1,0 +1,1357 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>소원탑 쌓기 · This Midge</title>
+    <style>
+      :root {
+        /* 09 입장 제목의 글자 높이 (1024px 화면 기준) */
+        --title-text-size: 36;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: #141414;
+        color: #fff;
+      }
+      main {
+        position: relative;
+        width: min(1024px, 100vw, calc(100dvh * 1024 / 600));
+        aspect-ratio: 1024 / 600;
+        container-type: inline-size;
+        overflow: hidden;
+        background: #242323;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+      #stage {
+        width: 100%;
+        height: 100%;
+      }
+      #title,
+      #result-panel {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: max-content;
+        margin: 0;
+        padding: 1.5625cqw 3.125cqw;
+        background: #000;
+      }
+      #result-panel {
+        top: auto;
+        bottom: 5%;
+        left: 4.6875%;
+        right: 4.6875%;
+        width: auto;
+        transform: none;
+        padding: 1.171875cqw 2.34375cqw;
+      }
+      #title {
+        pointer-events: none;
+      }
+      #title canvas {
+        height: calc(100cqw * var(--title-text-size) / 1024);
+        width: auto;
+      }
+      #result canvas {
+        height: 3.515625cqw;
+        width: auto;
+      }
+      #result,
+      #replay-question {
+        margin: 0;
+      }
+      #replay-question canvas {
+        height: 3.515625cqw;
+        margin-inline: 0;
+      }
+      #replay-options {
+        display: grid;
+        grid-template-columns: repeat(2, 8cqw);
+        margin-top: 0.78125cqw;
+      }
+      #replay-options button {
+        position: relative;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        height: 4.296875cqw;
+        padding: 0 0 0 2.734375cqw;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+      #replay-options button[aria-pressed="true"]::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        width: 1.5625cqw;
+        height: 2.34375cqw;
+        background: #fff;
+        clip-path: polygon(
+          0 0,
+          25% 0,
+          25% 16.667%,
+          50% 16.667%,
+          50% 33.333%,
+          75% 33.333%,
+          75% 41.667%,
+          100% 41.667%,
+          100% 58.333%,
+          75% 58.333%,
+          75% 66.667%,
+          50% 66.667%,
+          50% 83.333%,
+          25% 83.333%,
+          25% 100%,
+          0 100%
+        );
+      }
+      #replay-options button:focus-visible {
+        outline: 2px solid #00c9ef;
+        outline-offset: -2px;
+      }
+      #replay-options canvas {
+        height: 3.515625cqw;
+      }
+      #movement {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .arrow {
+        position: absolute;
+        top: var(--stone-height);
+        transform: translate(-50%, -50%);
+        display: grid;
+        place-items: center;
+        width: 7cqw;
+        height: 7cqw;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #fff;
+        cursor: pointer;
+        pointer-events: auto;
+        touch-action: none;
+      }
+      .arrow::before {
+        content: "";
+        width: 3.125cqw;
+        height: 3.90625cqw;
+        background: currentColor;
+        animation: arrow-blink 1s step-end infinite;
+        clip-path: polygon(
+          0 0,
+          25% 0,
+          25% 16.6667%,
+          50% 16.6667%,
+          50% 33.3333%,
+          75% 33.3333%,
+          75% 41.6667%,
+          100% 41.6667%,
+          100% 58.3333%,
+          75% 58.3333%,
+          75% 66.6667%,
+          50% 66.6667%,
+          50% 83.3333%,
+          25% 83.3333%,
+          25% 100%,
+          0 100%
+        );
+      }
+      #move-left {
+        left: var(--left-arrow);
+      }
+      #move-left::before {
+        transform: scaleX(-1);
+      }
+      #move-right {
+        left: var(--right-arrow);
+      }
+      @keyframes arrow-blink {
+        50% {
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .arrow::before {
+          animation: none;
+        }
+      }
+      button:focus-visible {
+        outline: 2px solid #fff4d4;
+        outline-offset: 2px;
+      }
+      #hint {
+        position: absolute;
+        left: 4.6875%;
+        display: grid;
+        justify-items: start;
+        gap: 0.6cqw;
+        top: 4%;
+        margin: 0;
+        padding: 0.8cqw 1.2cqw;
+        color: #fff;
+        background: #000;
+      }
+      #hint canvas {
+        height: 1.953125cqw;
+        width: auto;
+      }
+      #loading {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="소원탑 쌓기" aria-describedby="instructions">
+      <canvas id="stage" width="1024" height="600" aria-hidden="true"></canvas>
+      <h1 id="title" aria-label="소원탑 쌓기" hidden>
+        <canvas aria-hidden="true"></canvas>
+      </h1>
+      <div id="movement" role="group" aria-label="돌 위치 조정" hidden>
+        <button
+          class="arrow"
+          id="move-left"
+          type="button"
+          aria-label="이전 돌 또는 반시계 방향"
+        ></button>
+        <button
+          class="arrow"
+          id="move-right"
+          type="button"
+          aria-label="다음 돌 또는 시계 방향"
+        ></button>
+      </div>
+      <p id="hint" aria-hidden="true" hidden><canvas></canvas></p>
+      <div id="result-panel" hidden>
+        <p id="result"><canvas aria-hidden="true"></canvas></p>
+        <div
+          id="replay"
+          role="group"
+          aria-label="여기서 멈추고 소원을 빌겠습니까?"
+          hidden
+        >
+          <p id="replay-question"><canvas aria-hidden="true"></canvas></p>
+          <div id="replay-options">
+            <button
+              type="button"
+              id="replay-yes"
+              aria-label="O, 멈추고 소원 빌기"
+            >
+              <canvas aria-hidden="true"></canvas>
+            </button>
+            <button type="button" id="replay-no" aria-label="X, 계속 쌓기">
+              <canvas aria-hidden="true"></canvas>
+            </button>
+          </div>
+        </div>
+      </div>
+      <p id="instructions" class="sr-only">
+        왼쪽 또는 위 방향키를 짧게 눌러 돌을 바꾸고, 오른쪽 방향키로 선택합니다.
+        선택한 뒤에는 왼쪽 또는 위 방향키를 짧게 눌러 이동하거나 길게 눌러
+        회전합니다. 오른쪽 방향키를 한 번 더 눌러 돌을 놓습니다. 모양이 다른
+        돌은 최대 12개까지 쌓을 수 있습니다. 3개부터 멈추고 소원을 빌지
+        묻습니다. 아래 방향키로도 소원 선택창을 열 수 있습니다.
+      </p>
+      <p id="status" class="sr-only" role="status"></p>
+      <p id="loading" role="status">장면을 불러오는 중…</p>
+    </main>
+    <audio
+      id="scene-music"
+      src="./scenes/scene_09/bg-beach.wav"
+      preload="auto"
+      loop
+    ></audio>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script src="./assets/main/scene-session.js"></script>
+    <script src="./assets/vendor/matter-0.20.0.min.js"></script>
+    <script>
+      "use strict";
+
+      const canvas = document.getElementById("stage");
+      const context = canvas.getContext("2d", { alpha: false });
+      const title = document.getElementById("title");
+      const movement = document.getElementById("movement");
+      const hint = document.getElementById("hint");
+      const resultPanel = document.getElementById("result-panel");
+      const result = document.getElementById("result");
+      const replay = document.getElementById("replay");
+      const replayQuestion = document.getElementById("replay-question");
+      const replayOptions = [
+        document.getElementById("replay-yes"),
+        document.getElementById("replay-no"),
+      ];
+      const status = document.getElementById("status");
+      const loading = document.getElementById("loading");
+      const shadowLayer = document.createElement("canvas");
+      shadowLayer.width = canvas.width;
+      shadowLayer.height = canvas.height;
+      const shadow = shadowLayer.getContext("2d");
+      shadow.imageSmoothingEnabled = false;
+      const { Bodies, Body, Composite, Engine, Vertices } = Matter;
+      const introDurationMs = 3000;
+      const wishHoldMs = 3000;
+      const placementWatchMs = 3000; // 돌을 놓은 뒤 다음 돌이 나오기까지 최소 시간
+      const collapseWatchMs = 5000; // 무너진 뒤 실패 문구가 뜨기까지 시간
+      const holdDelayMs = 350;
+      const rotationPerMs = Math.PI / 2400;
+      const art = "./scenes/scene_09/";
+      const groundY = 551;
+      const travel = { left: 340, right: 684 };
+      const hoverGap = 16;
+      const arrowOffset = 26;
+      const groundCenter = canvas.width / 2;
+      const cameraHeadroom = 108;
+      const gravityStrength = 1.35; // 중력
+      const airborneDrag = 0.008;
+      const contactDrag = 0.12;
+      const stepMs = 1000 / 120;
+      const engine = Engine.create({
+        positionIterations: 10,
+        velocityIterations: 8,
+      });
+      engine.gravity.y = gravityStrength;
+      const floor = Bodies.rectangle(
+        groundCenter,
+        groundY + 70,
+        canvas.width + 80,
+        140,
+        {
+          isStatic: true,
+          friction: 0.85,
+          frictionStatic: 0.8,
+        },
+      );
+      Composite.add(engine.world, floor);
+
+      // Hull vertices are measured from the alpha silhouette inside each mask crop.
+      const shapes = [
+        {
+          texture: [160, 102, 694, 410],
+          mask: [15, 21, 139, 82],
+          width: 210,
+          height: 123,
+          hull: [
+            [5, 14],
+            [50, 2],
+            [84, 0],
+            [114, 17],
+            [138, 54],
+            [123, 72],
+            [74, 81],
+            [23, 48],
+            [0, 24],
+          ],
+        },
+        {
+          texture: [180, 66, 634, 478],
+          mask: [12, 15, 146, 110],
+          width: 198,
+          height: 150,
+          hull: [
+            [20, 31],
+            [65, 4],
+            [106, 0],
+            [136, 5],
+            [145, 19],
+            [117, 95],
+            [95, 109],
+            [21, 85],
+            [0, 64],
+          ],
+        },
+        {
+          texture: [196, 64, 662, 468],
+          mask: [24, 14, 142, 100],
+          width: 189,
+          height: 135,
+          hull: [
+            [2, 29],
+            [74, 0],
+            [135, 15],
+            [141, 33],
+            [122, 68],
+            [73, 98],
+            [41, 99],
+            [9, 79],
+            [1, 58],
+          ],
+        },
+        {
+          texture: [210, 102, 588, 370],
+          mask: [18, 22, 126, 79],
+          width: 180,
+          height: 114,
+          hull: [
+            [0, 56],
+            [24, 9],
+            [37, 0],
+            [92, 6],
+            [114, 27],
+            [125, 50],
+            [119, 68],
+            [92, 78],
+            [23, 77],
+          ],
+        },
+        {
+          texture: [192, 66, 658, 492],
+          mask: [25, 14, 138, 103],
+          width: 171,
+          height: 129,
+          hull: [
+            [0, 83],
+            [30, 29],
+            [53, 9],
+            [74, 2],
+            [110, 0],
+            [134, 30],
+            [132, 77],
+            [116, 89],
+            [53, 102],
+          ],
+        },
+        {
+          texture: [148, 38, 658, 486],
+          mask: [21, 8, 129, 95],
+          width: 162,
+          height: 120,
+          hull: [
+            [12, 19],
+            [28, 6],
+            [74, 0],
+            [117, 12],
+            [125, 66],
+            [100, 87],
+            [50, 94],
+            [23, 89],
+            [0, 64],
+          ],
+        },
+        {
+          texture: [156, 42, 690, 482],
+          mask: [17, 8, 127, 89],
+          width: 153,
+          height: 105,
+          hull: [
+            [3, 24],
+            [13, 7],
+            [45, 0],
+            [94, 19],
+            [124, 48],
+            [116, 78],
+            [99, 84],
+            [19, 88],
+            [3, 75],
+          ],
+        },
+        {
+          texture: [232, 62, 570, 482],
+          mask: [12, 13, 119, 101],
+          width: 141,
+          height: 120,
+          hull: [
+            [11, 10],
+            [22, 1],
+            [53, 0],
+            [109, 21],
+            [117, 43],
+            [94, 84],
+            [64, 100],
+            [35, 91],
+            [0, 40],
+          ],
+        },
+        {
+          texture: [210, 46, 582, 510],
+          mask: [11, 11, 125, 109],
+          width: 132,
+          height: 117,
+          hull: [
+            [3, 42],
+            [23, 14],
+            [70, 0],
+            [104, 13],
+            [122, 39],
+            [119, 74],
+            [99, 97],
+            [56, 106],
+            [7, 73],
+          ],
+        },
+        {
+          texture: [200, 72, 634, 512],
+          mask: [17, 17, 149, 120],
+          width: 123,
+          height: 99,
+          hull: [
+            [7, 14],
+            [25, 4],
+            [126, 0],
+            [147, 12],
+            [125, 69],
+            [97, 100],
+            [68, 119],
+            [40, 104],
+            [6, 59],
+          ],
+        },
+        {
+          texture: [256, 70, 530, 464],
+          mask: [21, 17, 125, 109],
+          width: 114,
+          height: 99,
+          hull: [
+            [0, 55],
+            [24, 23],
+            [57, 0],
+            [79, 2],
+            [124, 40],
+            [122, 60],
+            [99, 93],
+            [64, 107],
+            [8, 101],
+          ],
+        },
+        {
+          texture: [216, 14, 588, 552],
+          mask: [19, 3, 114, 107],
+          width: 105,
+          height: 99,
+          hull: [
+            [0, 52],
+            [15, 31],
+            [73, 2],
+            [98, 2],
+            [109, 12],
+            [113, 60],
+            [97, 75],
+            [38, 106],
+            [10, 92],
+          ],
+        },
+      ];
+      const stack = [];
+      let phase = "loading";
+      let introBackground;
+      let gameBackground;
+      let stones;
+      let availableStones;
+      let choiceIndex;
+      let cursorX;
+      let angle;
+      let directionPress;
+      let replayIndex;
+      let cameraTop = 0;
+      let cameraFramePending = false;
+      let wallTop = groundY - 900;
+      let running = true;
+      const sceneMusic = document.getElementById("scene-music");
+      sceneMusic.volume = 0.45;
+      function syncMusic() {
+        if (document.hidden || !running) sceneMusic.pause();
+        else if (sceneMusic.paused) sceneMusic.play().catch(() => {});
+      }
+      window.addEventListener("keydown", syncMusic);
+      window.addEventListener("pointerdown", syncMusic);
+      document.addEventListener("visibilitychange", syncMusic);
+      syncMusic();
+      const sideWalls = [-20, canvas.width + 20].map((x) =>
+        Bodies.rectangle(x, groundY - 400, 40, 1000, { isStatic: true }),
+      );
+      Composite.add(engine.world, sideWalls);
+
+      const tumbleSound = new Audio("./scenes/scene_09/effect-tumble.wav");
+      tumbleSound.volume = 0.5;
+      const stoneSounds = Array.from(
+        { length: 4 },
+        (_, index) => new Audio(`./scenes/scene_09/s-0${index}.aac`),
+      );
+      for (const sound of stoneSounds) sound.volume = 0.5;
+
+      function playStoneSound() {
+        const sound =
+          stoneSounds[Math.floor(Math.random() * stoneSounds.length)];
+        sound.currentTime = 0;
+        sound.play().catch(() => {});
+      }
+
+      function extendSideWalls(top) {
+        if (top - 300 >= wallTop) return;
+        wallTop = Math.floor(top / 600) * 600 - 600;
+        const bottom = groundY + 100;
+        for (const wall of sideWalls) {
+          Body.scale(
+            wall,
+            1,
+            (bottom - wallTop) / (wall.bounds.max.y - wall.bounds.min.y),
+          );
+          Body.setPosition(wall, {
+            x: wall.position.x,
+            y: (wallTop + bottom) / 2,
+          });
+        }
+      }
+
+      function writeCaption(element, text) {
+        if (element === hint) {
+          element.replaceChildren(
+            ...text.split("\n").map((row) => {
+              const canvas = document.createElement("canvas");
+              canvas.setAttribute("aria-hidden", "true");
+              window.midgeBitmapText.draw(canvas, row);
+              return canvas;
+            }),
+          );
+        } else {
+          window.midgeBitmapText.draw(element.querySelector("canvas"), text);
+        }
+        element.setAttribute("aria-label", text);
+      }
+
+      async function loadImage(file) {
+        const image = new Image();
+        image.src = art + file;
+        await image.decode();
+        return image;
+      }
+
+      async function makeStones() {
+        return Promise.all(
+          shapes.map(async ({ texture, mask, hull, width, height }, index) => {
+            const id = index + 1;
+            const [image, cutout] = await Promise.all([
+              loadImage(`stone_${id}.png`),
+              loadImage(`stone_${id}-mask.png`),
+            ]);
+            const sprite = document.createElement("canvas");
+            sprite.width = width;
+            sprite.height = height;
+            const brush = sprite.getContext("2d");
+            brush.imageSmoothingEnabled = false;
+            brush.drawImage(image, ...texture, 0, 0, width, height);
+            // The source mask removes the white matte without sampling canvas pixels.
+            brush.globalCompositeOperation = "destination-in";
+            brush.drawImage(cutout, ...mask, 0, 0, width, height);
+            const vertices = hull.map(([x, y]) => ({
+              x: (x * width) / mask[2],
+              y: (y * height) / mask[3],
+            }));
+            return {
+              sprite,
+              width,
+              height,
+              vertices,
+              center: Vertices.centre(vertices),
+            };
+          }),
+        );
+      }
+
+      function drawBackground(image) {
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      }
+
+      function drawStone({ sprite, body, center }, target = context) {
+        target.save();
+        target.translate(body.position.x, body.position.y);
+        target.rotate(body.angle);
+        target.drawImage(sprite, -center.x, -center.y);
+        target.restore();
+      }
+
+      function drawScene(drawStones) {
+        context.save();
+        context.translate(0, -cameraTop);
+        const stripHeight = 120;
+        // Extend the top of the existing background as the camera climbs.
+        const firstStrip = Math.ceil(-cameraTop / stripHeight);
+        for (let strip = firstStrip; strip > 0; strip--) {
+          const y = -strip * stripHeight;
+          if (y >= cameraTop + canvas.height) break;
+          context.save();
+          context.translate(0, y + (strip % 2 ? stripHeight : 0));
+          if (strip % 2) context.scale(1, -1);
+          context.drawImage(
+            gameBackground,
+            0,
+            0,
+            canvas.width,
+            stripHeight,
+            0,
+            0,
+            canvas.width,
+            stripHeight,
+          );
+          context.restore();
+        }
+        if (cameraTop + canvas.height > 0) drawBackground(gameBackground);
+        context.globalCompositeOperation = "multiply";
+        drawStones();
+        context.restore();
+      }
+
+      function paintShadow(target, x, y, width) {
+        const height = Math.max(2, Math.round(width * 0.018));
+        target.fillStyle = "rgba(0, 0, 0, .55)";
+        target.fillRect(
+          Math.round(x - width * 0.28),
+          y - height,
+          Math.round(width * 0.56),
+          height * 2,
+        );
+        target.fillRect(
+          Math.round(x - width * 0.2),
+          y - height * 2,
+          Math.round(width * 0.4),
+          height,
+        );
+        target.fillRect(
+          Math.round(x - width * 0.2),
+          y + height,
+          Math.round(width * 0.4),
+          height,
+        );
+      }
+
+      function drawGroundShadow({ body }) {
+        if (groundY - cameraTop > canvas.height + 24) return;
+        paintShadow(
+          context,
+          body.position.x,
+          groundY,
+          body.bounds.max.x - body.bounds.min.x,
+        );
+      }
+
+      function drawLandingShadow(stone, below) {
+        const { x, y } = stone.body.position;
+        const width = stone.body.bounds.max.x - stone.body.bounds.min.x;
+        if (!below) {
+          drawGroundShadow(stone);
+          return;
+        }
+
+        const { vertices, bounds, position } = below.body;
+        const reach = width * 0.28;
+        if (
+          y >= position.y ||
+          x + reach <= bounds.min.x ||
+          x - reach >= bounds.max.x
+        )
+          return;
+        const sampleX = Math.max(bounds.min.x, Math.min(bounds.max.x, x));
+        let surface = Infinity;
+        for (let index = 0; index < vertices.length; index++) {
+          const a = vertices[index];
+          const b = vertices[(index + 1) % vertices.length];
+          if (
+            a.x === b.x ||
+            sampleX < Math.min(a.x, b.x) ||
+            sampleX > Math.max(a.x, b.x)
+          )
+            continue;
+          surface = Math.min(
+            surface,
+            a.y + ((b.y - a.y) * (sampleX - a.x)) / (b.x - a.x),
+          );
+        }
+        if (!Number.isFinite(surface)) return;
+
+        // Mask the projected shadow to the alpha of the receiving stone.
+        shadow.clearRect(0, 0, shadowLayer.width, shadowLayer.height);
+        shadow.save();
+        shadow.translate(0, -cameraTop);
+        paintShadow(shadow, x, surface, width);
+        shadow.globalCompositeOperation = "destination-in";
+        drawStone(below, shadow);
+        shadow.restore();
+        context.drawImage(shadowLayer, 0, cameraTop);
+      }
+
+      function drawStack(stone, falling = []) {
+        drawScene(() => {
+          for (const rock of falling) drawGroundShadow(rock);
+          stack.forEach((placed, index) => {
+            const { min, max } = placed.body.bounds;
+            if (max.y < cameraTop - 24 || min.y > cameraTop + canvas.height)
+              return;
+            drawLandingShadow(placed, stack[index - 1]);
+            drawStone(placed);
+          });
+          if (stone) {
+            drawLandingShadow(stone, stack.at(-1));
+            drawStone(stone);
+          }
+        });
+      }
+
+      function pendingStone() {
+        const stone = availableStones[choiceIndex];
+        const sin = Math.sin(angle);
+        const cos = Math.cos(angle);
+        const rotated = stone.vertices.map((vertex) => {
+          const x = vertex.x - stone.center.x;
+          const y = vertex.y - stone.center.y;
+          return { x: x * cos - y * sin, y: x * sin + y * cos };
+        });
+        const surface = stack.reduce(
+          (top, { body }) => Math.min(top, body.bounds.min.y),
+          groundY,
+        );
+        const x = Math.round(cursorX - stone.width / 2) + stone.center.x;
+        const y =
+          surface - hoverGap - Math.max(...rotated.map((point) => point.y));
+        const bounds = {
+          min: {
+            x: x + Math.min(...rotated.map((point) => point.x)),
+            y: y + Math.min(...rotated.map((point) => point.y)),
+          },
+          max: {
+            x: x + Math.max(...rotated.map((point) => point.x)),
+            y: surface - hoverGap,
+          },
+        };
+        return { ...stone, body: { angle, position: { x, y }, bounds } };
+      }
+
+      function drawPlacement() {
+        const stone = pendingStone();
+        const { min, max } = stone.body.bounds;
+        const targetTop = Math.min(0, Math.floor(min.y - cameraHeadroom));
+        extendSideWalls(targetTop);
+        const distance = targetTop - cameraTop;
+        if (distance !== 0) {
+          cameraTop += Math.sign(distance) * Math.ceil(Math.abs(distance) / 5);
+          if (!cameraFramePending) {
+            cameraFramePending = true;
+            requestAnimationFrame(() => {
+              cameraFramePending = false;
+              if (phase === "choosing" || phase === "positioning")
+                drawPlacement();
+            });
+          }
+        }
+        drawStack(stone);
+        const screenY = (min.y + max.y) / 2 - cameraTop;
+        const left = min.x - arrowOffset;
+        const right = max.x + arrowOffset;
+        movement.style.setProperty(
+          "--stone-height",
+          `${(screenY / canvas.height) * 100}%`,
+        );
+        movement.style.setProperty(
+          "--left-arrow",
+          `${(left / canvas.width) * 100}%`,
+        );
+        movement.style.setProperty(
+          "--right-arrow",
+          `${(right / canvas.width) * 100}%`,
+        );
+      }
+
+      function nextStone() {
+        const placedSprites = new Set(stack.map((placed) => placed.sprite));
+        availableStones = stones.filter(
+          (stone) => !placedSprites.has(stone.sprite),
+        );
+        if (!availableStones.length) {
+          finish(true);
+          return;
+        }
+        phase = "choosing";
+        choiceIndex = 0;
+        angle = 0;
+        const base = stack.at(-1);
+        cursorX = Math.max(
+          travel.left,
+          Math.min(travel.right, base?.body.position.x ?? groundCenter),
+        );
+        movement.hidden = hint.hidden = false;
+        writeCaption(
+          hint,
+          stack.length >= 3
+            ? "← ↑ 돌 바꾸기\n→ 선택\n↓ 소원 빌기"
+            : "← ↑ 돌 바꾸기\n→ 선택",
+        );
+        drawPlacement();
+      }
+
+      function tapDirection(direction) {
+        if (phase === "choosing") {
+          choiceIndex =
+            (choiceIndex + direction + availableStones.length) %
+            availableStones.length;
+          angle = 0;
+        } else {
+          cursorX = Math.max(
+            travel.left,
+            Math.min(travel.right, cursorX + direction * 8),
+          );
+        }
+        drawPlacement();
+      }
+
+      function pressDirection(direction, input) {
+        if (
+          !running ||
+          directionPress ||
+          (phase !== "choosing" && phase !== "positioning")
+        )
+          return;
+        const press = {
+          direction,
+          input,
+          started: performance.now(),
+          held: false,
+        };
+        directionPress = press;
+        let last = press.started + holdDelayMs;
+        function frame(now) {
+          if (directionPress !== press) return;
+          if (now >= last) {
+            press.held = true;
+            angle =
+              (angle + direction * Math.min(now - last, 50) * rotationPerMs) %
+              (2 * Math.PI);
+            last = now;
+            drawPlacement();
+          }
+          requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      }
+
+      function releaseDirection(input, allowTap = true) {
+        const press = directionPress;
+        if (press?.input !== input) return;
+        directionPress = null;
+        if (
+          allowTap &&
+          running &&
+          !press.held &&
+          performance.now() - press.started < holdDelayMs
+        ) {
+          tapDirection(press.direction);
+        }
+      }
+
+      function supportedStones() {
+        const [base, ...upper] = stack;
+        if (!base) return [];
+        const contacts = new Map();
+        for (const { isActive, bodyA, bodyB } of engine.pairs.list) {
+          if (!isActive) continue;
+          if (!contacts.has(bodyA)) contacts.set(bodyA, []);
+          if (!contacts.has(bodyB)) contacts.set(bodyB, []);
+          contacts.get(bodyA).push(bodyB);
+          contacts.get(bodyB).push(bodyA);
+        }
+        if (!base.body.isStatic && !contacts.get(base.body)?.includes(floor))
+          return [];
+
+        const supported = [base];
+        const supportedBodies = new Set([base.body]);
+        upper.sort((a, b) => b.body.position.y - a.body.position.y);
+        for (const stone of upper) {
+          const { body } = stone;
+          const neighbors = contacts.get(body) ?? [];
+          if (neighbors.includes(floor)) continue;
+          if (
+            neighbors.some(
+              (below) =>
+                below.position.y > body.position.y &&
+                supportedBodies.has(below),
+            )
+          ) {
+            supported.push(stone);
+            supportedBodies.add(body);
+          }
+        }
+        return supported;
+      }
+
+      function animate(duration, render, done) {
+        let total = 0;
+        let previous;
+        function frame(now) {
+          if (running && !document.hidden && previous !== undefined) {
+            total += Math.min(50, now - previous);
+          }
+          previous = now;
+          const fraction = Math.min(1, total / duration);
+          render?.(fraction);
+          if (fraction < 1) requestAnimationFrame(frame);
+          else done();
+        }
+        requestAnimationFrame(frame);
+      }
+
+      function finish(success) {
+        if (phase === "ending" || phase === "finished") return;
+        phase = "ending";
+        directionPress = null;
+        replay.hidden = true;
+        movement.hidden = hint.hidden = true;
+        result.hidden = false;
+        resultPanel.hidden = false;
+        const text = success
+          ? `마음에 ${stack.length}개의 돌이 쌓였다.`
+          : "마음에 쌓았던 돌이 무너졌다.";
+        writeCaption(result, text);
+        status.textContent = text;
+        animate(2400, null, success ? showWish : endScene);
+      }
+
+      function showWish() {
+        const text = "바라는 소원을 눈을 감고 마음 속으로 비세요.";
+        result.setAttribute("aria-label", text);
+        status.textContent = text;
+        window.midgeBitmapText.type(
+          [[result.querySelector("canvas"), text]],
+          () => {
+            animate(wishHoldMs, null, endScene);
+          },
+        );
+      }
+
+      function endScene() {
+        phase = "finished";
+        movement.hidden = hint.hidden = true;
+        replay.hidden = true;
+        window.midgeScene.complete();
+      }
+
+      function showStopQuestion() {
+        if (stack.length < 3 || phase === "ending" || phase === "finished")
+          return;
+        phase = "wish-choice";
+        directionPress = null;
+        movement.hidden = hint.hidden = result.hidden = true;
+        resultPanel.hidden = replay.hidden = false;
+        writeCaption(replayQuestion, "여기서 멈추고 소원을 빌겠습니까?");
+        replayOptions.forEach((button, index) => {
+          window.midgeBitmapText.draw(
+            button.querySelector("canvas"),
+            index === 0 ? "O" : "X",
+          );
+        });
+        highlightReplay(0);
+        status.textContent =
+          "여기서 멈추고 소원을 빌겠습니까? O는 멈추기, X는 계속 쌓기입니다. 왼쪽 또는 위 방향키로 선택을 바꾸고 오른쪽 방향키로 확정하세요.";
+      }
+
+      function afterSettled() {
+        if (stack.length === stones.length) finish(true);
+        else if (stack.length >= 3) showStopQuestion();
+        else nextStone();
+      }
+
+      function highlightReplay(index) {
+        replayIndex = index;
+        replayOptions.forEach((button, option) => {
+          button.setAttribute("aria-pressed", String(option === index));
+        });
+      }
+
+      function answerReplay(index) {
+        if (!running || phase !== "wish-choice") return;
+        replay.hidden = resultPanel.hidden = hint.hidden = true;
+        if (index === 0) finish(true);
+        else {
+          nextStone();
+          status.textContent = `돌 ${stack.length}개를 유지하고 계속 쌓습니다.`;
+        }
+      }
+
+      function place() {
+        const stone = pendingStone();
+        const settledPositions = new Map(
+          stack.map(({ body }) => [body, body.position.y]),
+        );
+        const body = Bodies.fromVertices(
+          stone.body.position.x,
+          stone.body.position.y,
+          [stone.vertices],
+          {
+            friction: 0.8,
+            frictionStatic: 0.9,
+            frictionAir: airborneDrag,
+            restitution: 0.015,
+          },
+        );
+        settledPositions.set(body, body.position.y);
+        Body.setAngle(body, stone.body.angle);
+        Composite.add(engine.world, body);
+        stack.push({ ...stone, body });
+        const foundation = stack[0].body;
+        engine.positionIterations = Math.min(
+          40,
+          10 + Math.floor(stack.length / 5),
+        );
+        engine.velocityIterations = Math.min(
+          30,
+          8 + Math.floor(stack.length / 5),
+        );
+        const settleLimit =
+          8000 + Math.max(0, groundY - body.position.y - canvas.height) * 20;
+        phase = "dropping";
+        movement.hidden = hint.hidden = true;
+
+        let previous;
+        let accumulator = 0;
+        let elapsed = 0;
+        let still = 0;
+        let failedAt;
+        let touchedGround = false;
+        let impactPlayed = false;
+
+        function beginCollapse() {
+          if (failedAt !== undefined) return;
+          failedAt = elapsed;
+          tumbleSound.currentTime = 0;
+          tumbleSound.play().catch(() => {});
+        }
+        function frame(now) {
+          if (running && !document.hidden && previous !== undefined) {
+            accumulator += Math.min(50, now - previous);
+          }
+          previous = now;
+          while (accumulator >= stepMs) {
+            const touching = new Set();
+            for (const { isActive, bodyA, bodyB } of engine.pairs.list) {
+              if (!isActive) continue;
+              touching.add(bodyA);
+              touching.add(bodyB);
+            }
+            for (const { body: rock } of stack) {
+              if (rock.isStatic) continue;
+              rock.frictionAir = touching.has(rock)
+                ? contactDrag
+                : airborneDrag;
+            }
+            Engine.update(engine, stepMs);
+            if (
+              !impactPlayed &&
+              engine.pairs.list.some(
+                (pair) =>
+                  pair.isActive && (pair.bodyA === body || pair.bodyB === body),
+              )
+            ) {
+              impactPlayed = true;
+              playStoneSound();
+            }
+            touchedGround ||= engine.pairs.list.some(
+              ({ isActive, bodyA, bodyB }) =>
+                isActive &&
+                ((bodyA === floor && bodyB !== foundation) ||
+                  (bodyB === floor && bodyA !== foundation)),
+            );
+            accumulator -= stepMs;
+            elapsed += stepMs;
+            const atRest = stack.every(
+              ({ body }) => body.speed < 0.2 && body.angularSpeed < 0.006,
+            );
+            still = atRest ? still + stepMs : 0;
+          }
+          // Keep a falling rock in view even when it drops past the existing tower.
+          const lowestFalling = stack.reduce((lowest, { body: rock }) => {
+            if (
+              rock.position.y >
+              (settledPositions.get(rock) ?? Infinity) + 60
+            ) {
+              return Math.max(lowest, rock.position.y - canvas.height * 0.7);
+            }
+            return lowest;
+          }, -Infinity);
+          const falling = stack.filter(
+            ({ body: rock }, index) =>
+              index > 0 &&
+              ((rock === body && failedAt === undefined) ||
+                rock.position.y > settledPositions.get(rock) + 36),
+          );
+          const follow = touchedGround
+            ? 0
+            : Math.max(body.bounds.min.y - cameraHeadroom, lowestFalling);
+          cameraTop = Math.min(0, Math.floor(follow));
+          drawStack(undefined, falling);
+
+          const settled = still >= 600;
+          if (touchedGround) beginCollapse();
+          if (failedAt !== undefined) {
+            if (elapsed - failedAt >= collapseWatchMs) {
+              finish(false);
+            } else requestAnimationFrame(frame);
+            return;
+          }
+          const almostStill =
+            elapsed >= settleLimit &&
+            stack.every(
+              ({ body }) => body.speed < 0.45 && body.angularSpeed < 0.012,
+            );
+          if (elapsed < placementWatchMs || (!settled && !almostStill)) {
+            requestAnimationFrame(frame);
+            return;
+          }
+
+          const supported = supportedStones();
+          if (supported.length !== stack.length) {
+            beginCollapse();
+            requestAnimationFrame(frame);
+            return;
+          }
+          supported.forEach((rock, index) => {
+            stack[index] = rock;
+          });
+          const base = stack[0]?.body;
+          if (base && !base.isStatic) Body.setStatic(base, true);
+          status.textContent = `돌 ${stack.length}개를 쌓았습니다.`;
+          afterSettled();
+        }
+        requestAnimationFrame(frame);
+      }
+
+      function startGame() {
+        title.hidden = true;
+        cameraTop = 0;
+        nextStone();
+      }
+
+      function select() {
+        if (!running) return;
+        directionPress = null;
+        if (phase === "choosing") {
+          phase = "positioning";
+          writeCaption(hint, "← ↑ 짧게: 이동\n← ↑ 길게: 회전\n→ 놓기");
+          status.textContent =
+            "돌을 선택했습니다. 돌을 회전한 뒤 오른쪽 방향키로 놓으세요.";
+        } else if (phase === "positioning") {
+          place();
+        } else if (phase === "wish-choice") {
+          answerReplay(replayIndex);
+        }
+      }
+
+      ["move-left", "move-right"].forEach((id, index) => {
+        const button = document.getElementById(id);
+        const direction = index === 0 ? -1 : 1;
+        button.addEventListener("pointerdown", (event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          button.setPointerCapture(event.pointerId);
+          pressDirection(direction, id);
+        });
+        button.addEventListener("pointerup", () => releaseDirection(id));
+        button.addEventListener("lostpointercapture", () =>
+          releaseDirection(id, false),
+        );
+        button.addEventListener("click", (event) => {
+          if (
+            event.detail === 0 &&
+            running &&
+            (phase === "choosing" || phase === "positioning")
+          ) {
+            tapDirection(direction);
+          }
+        });
+      });
+      replayOptions.forEach((button, index) => {
+        button.addEventListener("click", () => answerReplay(index));
+      });
+      window.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+          const index = event.key === "ArrowLeft" ? 0 : 1;
+          if (running && !event.repeat) {
+            if (phase === "wish-choice") highlightReplay(1 - replayIndex);
+            else pressDirection(index === 0 ? -1 : 1, event.key);
+          }
+        } else if (event.key === "ArrowRight") {
+          if (!event.repeat) select();
+        } else if (
+          event.key === "ArrowDown" &&
+          phase === "choosing" &&
+          stack.length >= 3
+        ) {
+          if (running && !event.repeat) {
+            directionPress = null;
+            drawStack();
+            showStopQuestion();
+          }
+        } else return;
+        event.preventDefault();
+      });
+      window.addEventListener("keyup", (event) => releaseDirection(event.key));
+      window.addEventListener("blur", () => {
+        directionPress = null;
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) directionPress = null;
+      });
+      window.addEventListener("message", (event) => {
+        const parentOrigin =
+          location.protocol === "file:" ? "null" : location.origin;
+        if (
+          window.parent !== window &&
+          event.source === window.parent &&
+          event.origin === parentOrigin &&
+          event.data?.type === "midge-mini-state"
+        ) {
+          running = event.data.running === true;
+          syncMusic();
+          if (!running) directionPress = null;
+        }
+      });
+
+      Promise.all([
+        loadImage("pray.png"),
+        loadImage("scene_09_bg.png"),
+        makeStones(),
+      ])
+        .then((assets) => {
+          [introBackground, gameBackground, stones] = assets;
+          context.imageSmoothingEnabled = false;
+          phase = "intro";
+          loading.hidden = true;
+          drawBackground(introBackground);
+          writeCaption(title, "소원탑 쌓기");
+          title.hidden = false;
+          animate(introDurationMs, null, startGame);
+        })
+        .catch(() => {
+          loading.textContent = "장면 이미지를 불러올 수 없어요.";
+        });
+    </script>
+  </body>
+</html>

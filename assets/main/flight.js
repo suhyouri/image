@@ -10,11 +10,11 @@ const COAST_TIME = 1.1; // larger values give a longer glide after release
 const TURN_ACCELERATION_TIME = 0.18;
 const TURN_COAST_TIME = 0.3;
 const viewport = document.getElementById("viewport");
-const mayfly = document.getElementById("mayfly");
+const midge = document.getElementById("midge");
 const trail = document.getElementById("flight-trail");
 const TRAIL_SPACING = 10; // paper pixels between marks
 const TRAIL_FADE_MS = 4000;
-const TRAIL_PIXEL_SIZE = 4; // matches one pixel of the mayfly sprite
+const TRAIL_PIXEL_SIZE = 4; // matches one pixel of the midge sprite
 const TAIL_OFFSET = 26; // distance from the center of the sprite to the tail
 trail.width = WORLD.width / TRAIL_PIXEL_SIZE;
 trail.height = WORLD.height / TRAIL_PIXEL_SIZE;
@@ -32,6 +32,33 @@ const flight = {
   angularVelocity: 0,
 };
 let lastTime = null;
+const ENDING_TRIGGER_INSET = 50;
+let endingExit = null;
+let respawning = false;
+function respawn(reason = 'time') {
+  if (respawning || window.midgeWorld.paused || document.hidden || window.midgeHome.waiting) return;
+  respawning = true;
+  pressedKeys.clear();
+  window.dispatchEvent(new CustomEvent('midge-death', {detail:{reason}}));
+  window.midgeWorld.wrap(
+    () => {
+      flight.x = WORLD.width / 2;
+      flight.y = WORLD.height / 2;
+      flight.angle = 0;
+      flight.vx = flight.vy = flight.angularVelocity = flight.elapsed = 0;
+      clearTrail();
+      window.midgeController?.resetInput?.();
+      window.midgeLife.reset();
+    },
+    () => {
+      respawning = false;
+      if (window.midgeHome.waiting) return;
+      window.midgeLife.showRespawn(reason === 'overload' ? '몸이 속도를 견디지 못했다.' : undefined);
+      window.dispatchEvent(new Event('midge-respawn'));
+    },
+  );
+}
+window.addEventListener('midge-wheel-overload', () => respawn('overload'));
 function markTrail(dx, dy, heading, time) {
   const distance = Math.hypot(dx, dy);
   if (!distance) return;
@@ -64,25 +91,47 @@ function clearTrail() {
   trailPixels.clear();
   trailDistance = 0;
 }
+function cameraPosition() {
+  return {
+    x: Math.max(0, Math.min(WORLD.width - viewport.clientWidth, flight.x - viewport.clientWidth / 2)),
+    y: Math.max(0, Math.min(WORLD.height - viewport.clientHeight, flight.y - viewport.clientHeight / 2)),
+  };
+}
+function beginEndingExit(vx, vy) {
+  const speed = Math.hypot(vx, vy);
+  if (!speed || !window.midgeWorld.beginEndingExit()) return;
+  const exitSpeed = Math.max(SPEED, speed);
+  endingExit = {
+    vx: vx / speed * exitSpeed,
+    vy: vy / speed * exitSpeed,
+    camera: cameraPosition(),
+    finished: false,
+  };
+  flight.angularVelocity = 0;
+  pressedKeys.clear();
+}
+function advanceEndingExit(dt, time) {
+  const dx = endingExit.vx * dt, dy = endingExit.vy * dt;
+  const heading = (flight.angle - 135) * Math.PI / 180;
+  markTrail(dx, dy, heading, time);
+  flight.x += dx; flight.y += dy; flight.elapsed += dt;
+  flight.vx = endingExit.vx; flight.vy = endingExit.vy;
+  const radians = flight.angle * Math.PI / 180;
+  const halfSize = 32 * (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)));
+  const {x, y} = endingExit.camera;
+  const outside = flight.x + halfSize < x || flight.x - halfSize > x + viewport.clientWidth ||
+    flight.y + halfSize < y || flight.y - halfSize > y + viewport.clientHeight;
+  if (outside) {
+    endingExit.finished = true;
+    window.midgeWorld.reachEdge();
+  }
+}
 function render() {
-  window.mayflyLife.position(flight.x, flight.y);
-  // Keep the insect centered; reveal the paper's edges only near its boundaries.
-  const cameraX = Math.max(
-    0,
-    Math.min(
-      WORLD.width - viewport.clientWidth,
-      flight.x - viewport.clientWidth / 2,
-    ),
-  );
-  const cameraY = Math.max(
-    0,
-    Math.min(
-      WORLD.height - viewport.clientHeight,
-      flight.y - viewport.clientHeight / 2,
-    ),
-  );
+  window.midgeLife.position(flight.x, flight.y);
+  // Freeze the camera during the exit so the insect can leave the visible screen.
+  const {x: cameraX, y: cameraY} = endingExit?.camera ?? cameraPosition();
   paper.style.transform = `translate3d(${-cameraX}px, ${-cameraY}px, 0)`;
-  mayfly.style.transform = `translate3d(${flight.x - 32}px, ${flight.y - 32}px, 0) rotate(${flight.angle}deg)`;
+  midge.style.transform = `translate3d(${flight.x - 32}px, ${flight.y - 32}px, 0) rotate(${flight.angle}deg)`;
 }
 function animate(time) {
   const elapsed = lastTime === null ? 0 : Math.max(0, (time - lastTime) / 1000);
@@ -91,28 +140,20 @@ function animate(time) {
   let wings = "idle";
   if (
     !document.hidden &&
-    !window.mayflyWorld.paused &&
-    window.mayflyLife.update(elapsed)
+    !window.midgeWorld.paused &&
+    window.midgeLife.update(elapsed)
   ) {
-    pressedKeys.clear();
-    window.mayflyWorld.wrap(
-      () => {
-        flight.x = WORLD.width / 2;
-        flight.y = WORLD.height / 2;
-        flight.angle = 0;
-        flight.vx = flight.vy = flight.angularVelocity = 0;
-        flight.elapsed = 0;
-        clearTrail();
-        window.mayflyLife.reset();
-      },
-      () => window.mayflyLife.showRespawn(),
-    );
+    respawn();
   }
-  if (!document.hidden && !window.mayflyWorld.paused) {
+  if (endingExit && !endingExit.finished && !document.hidden &&
+      !window.midgeAdmin?.paused && !window.midgeHome?.waiting) {
+    wings = "both";
+    advanceEndingExit(dt, time);
+  } else if (!document.hidden && !window.midgeWorld.paused) {
     // Mirrored wheels: positive values mean forward propulsion on that side.
     // Left wheel: ← forward, ↑ backward. Right wheel: → forward, ↓ backward.
     // Opposing directions on the same wheel cancel before mixing the wheels.
-    const wheels = window.mayflyController?.sample() || { left: 0, right: 0 };
+    const wheels = window.midgeController?.sample() || { left: 0, right: 0 };
     const clamp = (value) => Math.max(-1, Math.min(1, value));
     const leftWheel = clamp(
       Number(pressedKeys.has("ArrowLeft")) -
@@ -151,28 +192,23 @@ function animate(time) {
       flight.vx = 0;
       flight.vy = 0;
     }
-    const wind = window.mayflyWind.update(dt);
+    const wind = window.midgeWind.update(dt);
     const dx = (flight.vx + wind.x) * dt;
     const dy = (flight.vy + wind.y) * dt;
     markTrail(dx, dy, heading, time);
     flight.x += dx;
     flight.y += dy;
-    // The ending starts when the rotated image touches any edge.
-    const radians = (flight.angle * Math.PI) / 180;
-    const halfWidth =
-      Math.abs(Math.cos(radians)) * 32 + Math.abs(Math.sin(radians)) * 32;
-    const halfHeight =
-      Math.abs(Math.sin(radians)) * 32 + Math.abs(Math.cos(radians)) * 32;
-    const crossLeft = flight.x <= halfWidth,
-      crossRight = flight.x >= WORLD.width - halfWidth;
-    const crossTop = flight.y <= halfHeight,
-      crossBottom = flight.y >= WORLD.height - halfHeight;
+    // Latch the actual travel direction 50px inside the outer world boundary.
+    const crossLeft = flight.x <= ENDING_TRIGGER_INSET && dx < 0;
+    const crossRight = flight.x >= WORLD.width - ENDING_TRIGGER_INSET && dx > 0;
+    const crossTop = flight.y <= ENDING_TRIGGER_INSET && dy < 0;
+    const crossBottom = flight.y >= WORLD.height - ENDING_TRIGGER_INSET && dy > 0;
     if (crossLeft || crossRight || crossTop || crossBottom) {
-      window.mayflyWorld.reachEdge();
+      beginEndingExit(flight.vx + wind.x, flight.vy + wind.y);
     }
   }
-  if (mayfly.dataset.wings !== wings) mayfly.dataset.wings = wings;
-  if (!document.hidden) window.mayflyWorld.update(dt, flight.x, flight.y);
+  if (midge.dataset.wings !== wings) midge.dataset.wings = wings;
+  if (!document.hidden) window.midgeWorld.update(dt, flight.x, flight.y);
 
   fadeTrail(time);
   render();
@@ -187,21 +223,25 @@ window.addEventListener("keydown", (event) => {
   )
     return;
   event.preventDefault();
-  if (window.mayflyAdmin?.paused) return;
-  if (window.mayflyHome?.waiting) window.mayflyHome.start();
-  if (!window.mayflyWorld.paused) pressedKeys.add(event.key);
+  if (window.midgeAdmin?.paused) return;
+  if (window.midgeHome.waiting) {
+    respawning = false;
+    if (!event.repeat) window.midgeHome.start();
+    return;
+  }
+  if (!window.midgeWorld.paused) pressedKeys.add(event.key);
 });
 window.addEventListener("keyup", (event) => pressedKeys.delete(event.key));
 window.addEventListener("blur", () => pressedKeys.clear());
-window.addEventListener("mayfly-dialogue", () => {
+window.addEventListener("midge-dialogue", () => {
   pressedKeys.clear();
   lastTime = null;
 });
-window.addEventListener("mayfly-minigame-state", () => {
+window.addEventListener("midge-minigame-state", () => {
   pressedKeys.clear();
   lastTime = null;
 });
-window.addEventListener("mayfly-admin-state", () => {
+window.addEventListener("midge-admin-state", () => {
   pressedKeys.clear();
   lastTime = null;
 });
@@ -209,10 +249,11 @@ document.addEventListener("visibilitychange", () => {
   lastTime = null;
   if (document.hidden) pressedKeys.clear();
 });
-window.addEventListener("mayfly-home-state", () => {
+window.addEventListener("midge-home-state", () => {
   pressedKeys.clear();
   lastTime = null;
-  if (window.mayflyHome.waiting) {
+  if (window.midgeHome.waiting) {
+    endingExit = null;
     clearTrail();
     flight.x = WORLD.width / 2;
     flight.y = WORLD.height / 2;

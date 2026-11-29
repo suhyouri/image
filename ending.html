@@ -26,7 +26,7 @@
         image-rendering: pixelated;
       }
       #subtitles canvas {
-        height: calc(26 * 100cqw / 1024);
+        height: 3.515625cqw;
         transform: skewX(-12deg);
       }
       #credit-screen {
@@ -99,7 +99,7 @@
   </head>
   <body>
     <main id="ending-screen" aria-label="엔딩">
-      <img id="letter" src="./assets/images/common/letter.png" alt="" hidden />
+      <img id="letter" src="./scenes/ending/letter.png" alt="" hidden />
       <div id="subtitles" class="caption" role="status" hidden></div>
       <div id="credit-screen" hidden>
         <div
@@ -108,9 +108,9 @@
           aria-label="방향키로 날개를 움직이는 하루살이"
           tabindex="-1"
         >
-          <img id="credit-left-wing" src="./assets/images/common/left_wing.png" alt="" />
-          <img id="credit-right-wing" src="./assets/images/common/right_wing.png" alt="" />
-          <img id="credit-midge-body" src="./assets/images/common/midge_middle.png" alt="" />
+          <img id="credit-left-wing" src="./scenes/shared/left_wing.png" alt="" />
+          <img id="credit-right-wing" src="./scenes/shared/right_wing.png" alt="" />
+          <img id="credit-midge-body" src="./scenes/shared/midge_middle.png" alt="" />
         </div>
         <section id="credits" class="caption" aria-label="크레딧"></section>
       </div>
@@ -118,8 +118,7 @@
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
     <script>
-      const captionWidth = 30; // 30
-      const characterDelayMs = 180; // 180
+      const captionWidth = 24;
       const captionPauseMs = 500; // 500
       const creditsPauseMs = 5000; // 5000
       const captions = [
@@ -217,7 +216,7 @@
         });
         element.replaceChildren(...parts.map(([canvas]) => canvas));
         return new Promise((resolve) =>
-          window.mayflyBitmapText.type(parts, resolve, characterDelayMs),
+          window.midgeBitmapText.type(parts, resolve),
         );
       }
 
@@ -239,7 +238,7 @@
         await hold(creditsPauseMs);
         if (window.parent !== window) {
           window.parent.postMessage(
-            { type: "mayfly-chapter-transition-ended" },
+            { type: "midge-chapter-transition-ended" },
             origin,
           );
         }
@@ -251,7 +250,7 @@
         function start(event) {
           if (
             event.source !== window.parent ||
-            event.data?.type !== "mayfly-chapter-captions-start"
+            event.data?.type !== "midge-chapter-captions-start"
           )
             return;
           window.removeEventListener("message", start);
@@ -259,7 +258,7 @@
         }
         window.addEventListener("message", start);
         window.parent.postMessage(
-          { type: "mayfly-chapter-transition-ready" },
+          { type: "midge-chapter-transition-ready" },
           origin,
         );
       }

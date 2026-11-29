@@ -1,0 +1,1044 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>수술실 · This Midge</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: #000;
+        color: #fff;
+      }
+      main {
+        position: relative;
+        width: min(1024px, 100vw, calc(100dvh * 1024 / 600));
+        aspect-ratio: 1024 / 600;
+        overflow: hidden;
+        container-type: inline-size;
+        background: #000;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+      #stage {
+        width: 100%;
+        height: 100%;
+        touch-action: manipulation;
+      }
+      .caption {
+        margin: 0;
+        position: absolute;
+        background: #000;
+        color: #fff;
+      }
+      #title {
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: max-content;
+        max-width: 96%;
+        padding: 1.5625cqw 3.125cqw;
+        text-align: center;
+      }
+      #title canvas,
+      #subtitles canvas {
+        height: 3.515625cqw;
+        width: auto;
+      }
+      #subtitles {
+        inset: auto 4.6875% 5%;
+        min-height: 5.5cqw;
+        padding: 1.171875cqw 2.34375cqw;
+      }
+      #subtitles {
+        overflow: hidden;
+      }
+      #subtitles canvas {
+        max-width: none;
+      }
+      #game-hint {
+        padding: 0.7cqw 1.2cqw;
+      }
+      #game-hint {
+        right: 4.6875%;
+        bottom: 4%;
+        pointer-events: none;
+      }
+      #game-hint canvas {
+        height: 1.953125cqw;
+        width: auto;
+      }
+      #timeline {
+        position: absolute;
+        z-index: 2;
+        inset: auto 4.6875% 1%;
+        height: 4.5%;
+      }
+      #intro-position {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: default;
+      }
+      #timeline output {
+        display: none;
+      }
+      #loading {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="수술실">
+      <canvas id="stage" width="1024" height="600" aria-hidden="true"></canvas>
+      <h1 class="caption" id="title" hidden>
+        <canvas aria-hidden="true"></canvas>
+      </h1>
+      <p class="caption" id="subtitles" hidden></p>
+      <p class="caption" id="game-hint" hidden>
+        <canvas aria-hidden="true"></canvas>
+      </p>
+      <div id="timeline" hidden>
+        <input
+          id="intro-position"
+          tabindex="-1"
+          type="range"
+          min="0"
+          step="1"
+          aria-label="수술실 인트로 재생 위치"
+        />
+        <output id="intro-time" aria-hidden="true"></output>
+      </div>
+      <p id="loading" role="status">장면을 불러오는 중…</p>
+      <p id="status" class="sr-only" role="status"></p>
+    </main>
+    <audio
+      id="surgery-buzz"
+      src="./scenes/scene_10/buzz-long.aac"
+      preload="auto"
+      loop
+    ></audio>
+    <audio
+      id="surgery-heartbeat"
+      src="./scenes/scene_10/heartbeat.aac"
+      preload="auto"
+      loop
+    ></audio>
+    <audio
+      id="hospital-music"
+      src="./scenes/scene_10/hospital.wav"
+      preload="auto"
+      loop
+    ></audio>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script src="./assets/main/scene-session.js"></script>
+    <script src="./assets/main/scene-sound.js"></script>
+    <script>
+      "use strict";
+
+      const timing = {
+        title: 3000,
+        dialogueHold: 1450,
+        doctorSlide: 1000,
+        dizziness: 2700,
+        cut: 2000,
+        tearHold: 1750,
+        tissueSpeed: 0.85,
+        wipe: 340,
+        tearFall: 900,
+        resultHold: 1800,
+      };
+      const tearWaves = [[0], [1], [0, 1], [0], [0, 1], [1]];
+      let subtitleColumns = 24;
+      const subtitleRowsPerPage = 1;
+      const files = {
+        surgery: "scene_10_pray-1024x600.png",
+        firstDoctor: "scene_10_doctor2-1024x600.png",
+        secondDoctor: "scene_10_doctor-1024x600.png",
+        ceiling: "scene_10_pray-1024x600.png",
+        hospital: "scene_10_hospital.png",
+        face: "scene_10_face-1024x600 (1).png",
+        tear: "scene_10_tear-1024x600.png",
+        tissue: "scene_10_tissue-1024x600.png",
+      };
+      const stage = document.getElementById("stage");
+      const context = stage.getContext("2d", { alpha: false });
+      const { width, height } = stage;
+      const title = document.getElementById("title");
+      const subtitles = document.getElementById("subtitles");
+      const hint = document.getElementById("game-hint");
+      const timeline = document.getElementById("timeline");
+      const slider = document.getElementById("intro-position");
+      const timelineTime = document.getElementById("intro-time");
+      const loading = document.getElementById("loading");
+      const status = document.getElementById("status");
+      const bitmap = window.midgeBitmapText;
+      const parentOrigin =
+        location.protocol === "file:" ? "null" : location.origin;
+      const story = {
+        background: null,
+        doctor: null,
+        doctorX: 0,
+        openness: 1,
+        nod: 0,
+        swayX: 0,
+        swayY: 0,
+        tilt: 0,
+        zoom: 1,
+        focusZoom: 1,
+        dizzinessStart: null,
+      };
+      const game = {
+        active: false,
+        time: 0,
+        tissueX: width / 2,
+        hits: 0,
+        tears: [],
+        wipe: null,
+      };
+      const movementKeys = new Set();
+      let pointer;
+      let running = window.parent === window;
+      let images;
+      let started = false;
+      let audio;
+      let playSound;
+      let introPlaying = false;
+      let scrubbing = false;
+      let introPosition = 0;
+      let duration = 0;
+      let segments;
+      let segmentOnScreen;
+      const surgeryBuzz = document.getElementById("surgery-buzz");
+      const surgeryHeartbeat = document.getElementById("surgery-heartbeat");
+      const hospitalMusic = document.getElementById("hospital-music");
+      surgeryBuzz.volume =
+        surgeryHeartbeat.volume =
+        hospitalMusic.volume =
+          0.45;
+      let inHospital = false;
+
+      function syncMusic() {
+        const enabled = started && running && !document.hidden;
+        for (const sound of [surgeryBuzz, surgeryHeartbeat, hospitalMusic]) {
+          const selected = inHospital
+            ? sound === hospitalMusic
+            : sound !== hospitalMusic;
+          if (!enabled || !selected) sound.pause();
+          else if (sound.paused) sound.play().catch(() => {});
+        }
+      }
+      window.addEventListener("keydown", syncMusic);
+      window.addEventListener("pointerdown", syncMusic);
+
+      function animate(duration, update) {
+        return new Promise((resolve) => {
+          let elapsed = 0;
+          let previous;
+          function frame(now) {
+            if (previous !== undefined && running && !document.hidden) {
+              elapsed = Math.min(
+                duration,
+                elapsed + Math.min(50, now - previous),
+              );
+            }
+            previous = now;
+            update?.(elapsed);
+            if (elapsed < duration) requestAnimationFrame(frame);
+            else resolve();
+          }
+          requestAnimationFrame(frame);
+        });
+      }
+
+      function label(element, text) {
+        bitmap.draw(element.querySelector("canvas"), text);
+        element.setAttribute("aria-label", text);
+      }
+
+      const reducedMotion = matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      function dizzinessPose(elapsed) {
+        const time = Math.max(0, elapsed);
+        const entrance = Math.min(1, time / 800);
+        const strength = entrance * entrance * (3 - 2 * entrance);
+        if (reducedMotion) return { swayX: 0, swayY: 0, tilt: 0, zoom: 1 };
+        // Follow the drawing: top -> lower left -> lower right -> top, continuously.
+        const corners = [
+          [0, -24],
+          [-12 * Math.sqrt(3), 12],
+          [12 * Math.sqrt(3), 12],
+        ];
+        const cycle = time / timing.dizziness;
+        const segment = (cycle % 1) * 3;
+        const index = Math.floor(segment);
+        const from = corners[index],
+          to = corners[(index + 1) % 3];
+        const fraction = segment - index;
+        const ease = fraction * fraction * (3 - 2 * fraction);
+        return {
+          swayX: (from[0] + (to[0] - from[0]) * ease) * strength,
+          swayY: (from[1] + (to[1] - from[1]) * ease) * strength,
+          tilt: 1.4 * Math.sin(cycle * Math.PI * 2) * strength,
+          zoom: 1 + 0.14 * strength,
+        };
+      }
+
+      function drawStory() {
+        context.fillStyle = "#000";
+        context.fillRect(0, 0, width, height);
+        if (!story.background || story.openness <= 0) return;
+        context.save();
+        if (story.openness < 1) {
+          context.beginPath();
+          context.ellipse(
+            width / 2,
+            height / 2,
+            width * 0.84,
+            height * 0.73 * story.openness,
+            0,
+            0,
+            2 * Math.PI,
+          );
+          context.clip();
+        }
+        context.translate(width / 2 + story.swayX, height / 2 + story.swayY);
+        context.rotate((story.tilt * Math.PI) / 180);
+        context.scale(
+          story.zoom * story.focusZoom,
+          story.zoom * story.focusZoom,
+        );
+        context.translate(-width / 2, -height / 2);
+        context.drawImage(
+          story.background,
+          0,
+          -story.nod * 0.2,
+          width,
+          height + story.nod * 1.2,
+        );
+        if (story.doctor) {
+          context.globalCompositeOperation = "multiply";
+          context.drawImage(
+            story.doctor,
+            Math.round(story.doctorX),
+            story.nod,
+            width,
+            height,
+          );
+        }
+        context.restore();
+      }
+
+      function unlockAudio() {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) return;
+        if (!audio) {
+          audio = new Audio();
+          playSound = window.midgeCreateSceneSound(audio);
+        }
+        if (audio.state !== "running") audio.resume().catch(() => {});
+      }
+
+      function effect(kind) {
+        if (audio?.state === "running") playSound(kind);
+        else if (window.parent !== window) {
+          window.parent.postMessage(
+            { type: "midge-scene-sound", kind },
+            parentOrigin === "null" ? "*" : parentOrigin,
+          );
+        }
+      }
+
+      const eyes = [
+        {
+          points: [
+            [127, 163],
+            [190, 191],
+            [250, 211],
+            [302, 218],
+            [350, 216],
+            [393, 185],
+          ],
+          tearCrop: [0, 241, 53, 93],
+        },
+        {
+          points: [
+            [557, 191],
+            [615, 212],
+            [671, 224],
+            [720, 228],
+            [775, 219],
+            [837, 190],
+            [897, 133],
+          ],
+          tearCrop: [970, 244, 49, 84],
+        },
+      ];
+      const wipeReach = 36;
+      const tissueWidth = 170;
+      const tissueHeight = 312;
+      const tissueHalfWidth = tissueWidth / 2;
+      const tissueY = 180;
+      const tissueInterior = new Path2D(
+        "M4 118 L4 48 Q6 17 20 6 Q33 0 46 23 Q53 38 57 67 L68 109 L58 104 L51 116 L47 110 L29 128 L24 111 L6 125 Z",
+      );
+      const leftLimit = tissueHalfWidth;
+      const rightLimit = width - tissueHalfWidth;
+
+      function createTear(side) {
+        const { points } = eyes[side];
+        const left = points[0][0];
+        const right = points.at(-1)[0];
+        const x = left + Math.random() * (right - left);
+        const next = points.findIndex(
+          ([pointX], index) => index > 0 && pointX >= x,
+        );
+        const [startX, startY] = points[next - 1];
+        const [endX, endY] = points[next];
+        const y = startY + ((endY - startY) * (x - startX)) / (endX - startX);
+        return {
+          side,
+          x,
+          y: y + 5,
+          deadline: game.time + timing.tearHold,
+          hit: false,
+        };
+      }
+
+      function drawTear(eye, x, y, scale, opacity = 1) {
+        const crop = eye.tearCrop;
+        const tearWidth = Math.round(crop[2] * scale);
+        const tearHeight = Math.round(crop[3] * scale);
+        context.save();
+        // Blend the opaque white sheet with the face while retaining the tear pixels.
+        context.globalCompositeOperation = "multiply";
+        context.globalAlpha = opacity;
+        context.drawImage(
+          images.tear,
+          ...crop,
+          Math.round(x - tearWidth / 2),
+          Math.round(y),
+          tearWidth,
+          tearHeight,
+        );
+        context.restore();
+      }
+
+      function drawTissue(x) {
+        const outlineWidth = 72;
+        const outlineHeight = 132;
+        context.save();
+        context.translate(Math.round(x - tissueHalfWidth), tissueY);
+        context.scale(tissueWidth / outlineWidth, tissueHeight / outlineHeight);
+        context.fillStyle = "#fff";
+        context.fill(tissueInterior);
+        context.globalCompositeOperation = "multiply";
+        context.drawImage(
+          images.tissue,
+          348,
+          0,
+          327,
+          600,
+          0,
+          0,
+          outlineWidth,
+          outlineHeight,
+        );
+        context.restore();
+      }
+
+      function drawFace() {
+        context.drawImage(images.face, 0, 0, width, height);
+      }
+
+      function drawGame() {
+        drawFace();
+        for (const tear of game.tears) {
+          if (tear.hit) continue;
+          const fall = Math.max(0, game.time - tear.deadline);
+          drawTear(
+            eyes[tear.side],
+            tear.x + (tear.side ? 1 : -1) * fall * 0.04,
+            tear.y + fall * fall * 0.00033,
+            0.68,
+          );
+        }
+        if (game.active) {
+          const progress =
+            game.wipe === null ? 0 : (game.time - game.wipe) / timing.wipe;
+          const rub =
+            Math.sin(progress * Math.PI * 4) *
+            22 *
+            Math.sin(progress * Math.PI);
+          drawTissue(
+            Math.max(leftLimit, Math.min(rightLimit, game.tissueX + rub)),
+          );
+        }
+      }
+
+      const missSound = new Audio("./scenes/scene_10/miss.mp3");
+      missSound.volume = 0.5;
+
+      const wipeSounds = Array.from(
+        { length: 4 },
+        (_, index) => new Audio(`./scenes/scene_10/wipe-0${index + 1}.aac`),
+      );
+      for (const sound of wipeSounds) sound.volume = 0.5;
+
+      function wipeTear() {
+        if (!running || document.hidden || !game.active || game.wipe !== null)
+          return;
+        game.wipe = game.time;
+        const tear = game.tears.find(
+          (drop) =>
+            !drop.hit &&
+            game.time < drop.deadline &&
+            Math.abs(game.tissueX - drop.x) <= wipeReach,
+        );
+        if (!tear) return;
+        tear.hit = true;
+        game.hits++;
+        status.textContent = "눈물을 닦았다.";
+        const sound = wipeSounds[Math.floor(Math.random() * wipeSounds.length)];
+        sound.currentTime = 0;
+        sound.play().catch(() => {});
+      }
+
+      function clearMovement() {
+        movementKeys.clear();
+        pointer = undefined;
+      }
+
+      async function gameTime(duration) {
+        let previous = 0;
+        await animate(duration, (elapsed) => {
+          const step = elapsed - previous;
+          previous = elapsed;
+          game.time += step;
+          const direction =
+            pointer?.direction ??
+            Number(movementKeys.has("ArrowUp")) -
+              Number(movementKeys.has("ArrowLeft"));
+          const move = direction * timing.tissueSpeed * step;
+          game.tissueX = Math.max(
+            leftLimit,
+            Math.min(rightLimit, game.tissueX + move),
+          );
+          if (game.wipe !== null && game.time - game.wipe >= timing.wipe)
+            game.wipe = null;
+          let missed = false;
+          for (const tear of game.tears) {
+            if (!tear.hit && !tear.missed && game.time >= tear.deadline) {
+              tear.missed = true;
+              missed = true;
+            }
+          }
+          if (missed) {
+            missSound.currentTime = 0;
+            missSound.play().catch(() => {});
+          }
+          drawGame();
+        });
+      }
+
+      async function playGame() {
+        game.active = true;
+        hint.hidden = false;
+        label(hint, "← 왼쪽 ↑ 오른쪽 → 닦기");
+        status.textContent =
+          "왼쪽 또는 위 방향키를 누르고 있어 티슈를 좌우로 움직이세요. 눈물이 떨어지기 전에 오른쪽 방향키로 닦으세요.";
+        drawGame();
+        await gameTime(1350);
+        for (const wave of tearWaves) {
+          game.tears = wave.map(createTear);
+          status.textContent =
+            wave.length === 2
+              ? "양쪽 눈에 눈물이 고인다."
+              : wave[0]
+                ? "오른쪽 눈에 눈물이 고인다."
+                : "왼쪽 눈에 눈물이 고인다.";
+          await gameTime(timing.tearHold + timing.tearFall);
+          game.tears = [];
+          await gameTime(450);
+        }
+        game.active = false;
+        clearMovement();
+        drawGame();
+        hint.hidden = true;
+        const ending = `닦은 눈물 ${game.hits}개`;
+        label(title, ending);
+        status.textContent = ending;
+        title.hidden = false;
+        await animate(timing.resultHold);
+        title.hidden = true;
+        drawFace();
+
+        const thankYou = "감사합니다! 선생님!";
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("aria-hidden", "true");
+        subtitles.replaceChildren(canvas);
+        subtitles.setAttribute("aria-label", thankYou);
+        await new Promise((resolve) => {
+          bitmap.type([[canvas, thankYou]], resolve);
+          subtitles.hidden = false;
+          status.textContent = thankYou;
+        });
+        await animate(2000);
+        window.midgeScene.complete();
+      }
+
+      function getSubtitleColumns() {
+        const wasHidden = subtitles.hidden;
+        const probe = document.createElement("canvas");
+        probe.setAttribute("aria-hidden", "true");
+        subtitles.append(probe);
+        subtitles.hidden = false;
+        const box = getComputedStyle(subtitles);
+        const fontHeight = parseFloat(getComputedStyle(probe).height);
+        const available =
+          subtitles.clientWidth -
+          parseFloat(box.paddingLeft) -
+          parseFloat(box.paddingRight);
+        const font = window.MIDGE_BITSY_FONT;
+        const advance = (fontHeight * font.width) / font.height;
+        probe.remove();
+        subtitles.hidden = wasHidden;
+        return available > 0 && advance > 0
+          ? Math.max(1, Math.floor(available / advance))
+          : 24;
+      }
+
+      function wrapSubtitle(text) {
+        const letters = Array.from(
+          text
+            .normalize("NFC")
+            .replace(/<br\s*\/?>|\r?\n/gi, " ")
+            .replace(/\s+/gu, " ")
+            .trim(),
+        );
+        const rows = [];
+        let start = 0;
+        while (start < letters.length) {
+          rows.push(
+            letters
+              .slice(start, start + subtitleColumns)
+              .join("")
+              .trimEnd(),
+          );
+          start += subtitleColumns;
+          while (start < letters.length && letters[start] === " ") start++;
+        }
+        return rows;
+      }
+
+      function buildIntro() {
+        subtitleColumns = getSubtitleColumns();
+        const clips = [];
+        let cue = 0;
+        let end = 0;
+        const pose = {
+          background: images.surgery,
+          doctor: null,
+          doctorX: 0,
+          openness: 1,
+          nod: 0,
+          swayX: 0,
+          swayY: 0,
+          tilt: 0,
+          zoom: 1,
+          focusZoom: 1,
+          dizzinessStart: null,
+        };
+
+        function append(length, display = {}) {
+          const clip = {
+            cue: display.cue ?? cue++,
+            start: end,
+            end: end + length,
+            pose: { ...pose },
+            ...display,
+          };
+          clips.push(clip);
+          end += length;
+          return clip;
+        }
+
+        function card(text, length = timing.cut) {
+          append(length, { title: text });
+        }
+
+        function speak(...lines) {
+          const rows = wrapSubtitle(lines.join(" "));
+          const firstPage = clips.length;
+          const speechCue = cue++;
+          let charStart = 0;
+          for (
+            let start = 0;
+            start < rows.length;
+            start += subtitleRowsPerPage
+          ) {
+            const page = rows.slice(start, start + subtitleRowsPerPage);
+            const letters = page.reduce(
+              (total, text) => total + Array.from(text).length,
+              0,
+            );
+            append(letters * bitmap.characterDelayMs + timing.dialogueHold, {
+              rows: page,
+              cue: speechCue,
+              charStart,
+            });
+            charStart += letters + 1;
+          }
+          return clips[firstPage];
+        }
+
+        function slide(image, edge, entering) {
+          pose.doctor = image;
+          append(timing.doctorSlide, {
+            motion(state, progress) {
+              const ease = progress * progress * (3 - 2 * progress);
+              state.doctorX = edge * width * (entering ? 1 - ease : ease);
+            },
+          });
+          if (!entering) pose.doctor = null;
+        }
+
+        function eyelids(open, length) {
+          const from = pose.openness;
+          append(length, {
+            motion(state, progress) {
+              const ease = 0.5 - Math.cos(Math.PI * progress) / 2;
+              state.openness = from + (open - from) * ease;
+            },
+          });
+          pose.openness = open;
+        }
+
+        card("수술실", timing.title);
+        slide(images.firstDoctor, -1, true);
+        speak("환자분! 성함과 생년월일 말씀해주세요!");
+        speak("나:…");
+        speak("지금 마취 들어갈 건데 주무시면 안 돼요!");
+        slide(images.firstDoctor, -1, false);
+        eyelids(0, 280);
+        append(180);
+        eyelids(1, 440);
+        eyelids(0, 380);
+        append(430);
+        pose.background = images.ceiling;
+        eyelids(1, 590);
+        pose.dizzinessStart = end;
+        speak("천장에 뭐가 써 있네.");
+        append(1600, {
+          motion(state, progress) {
+            const ease = progress * progress * (3 - 2 * progress);
+            state.focusZoom = 1 + 0.55 * ease;
+          },
+        });
+        pose.focusZoom = 1.55;
+        speak("두려워하지 말라 내가 너와 함께 함이라");
+        speak("내가 너를 굳세게 하리라");
+        speak("참으로 너를 도우리라");
+        speak("참으로 나의 의로운 오른손으로");
+        speak("너를 붙들리라 - 이사야 41:10");
+        speak("종교도 없는데...힘이 되네...");
+        eyelids(0, 420);
+        pose.focusZoom = 1;
+        card("몇 분 후");
+        pose.background = images.surgery;
+        eyelids(1, 450);
+        slide(images.secondDoctor, 1, true);
+        speak("환자분, 이제 시작할 거예요.");
+        speak("지금 오른팔 느낌 없죠?");
+        append(520, {
+          motion: (state, progress) => {
+            state.nod = Math.round(16 * Math.sin(Math.PI * progress));
+          },
+        });
+        speak("(끄덕)");
+        speak("(트드득…)").sound = "rip";
+        speak("환자분, 이제 다 끝났고 병실로");
+        speak("올라갈 거예요.");
+        speak("지금 다 뜯어놔서 가동범위는 넓어졌는데,");
+        speak("몸이 이전 가동범위를 기억할 거라");
+        speak("재활 열심히 해야 해요!");
+        eyelids(0, 520);
+        pose.doctor = null;
+        pose.dizzinessStart = null;
+        card("병실로 이동");
+        pose.background = images.hospital;
+        eyelids(1, 750);
+        speak("왜 눈물이 나지…?");
+        speak("간병인 선생님, 혹시 제 눈물 좀 닦아 주실 수 있나요?");
+        return clips;
+      }
+
+      function renderIntro(withSound) {
+        const clip =
+          segments.find(({ end }) => introPosition < end) ?? segments.at(-1);
+        const elapsed = introPosition - clip.start;
+        inHospital = clip.pose.background === images.hospital;
+        syncMusic();
+        if (clip !== segmentOnScreen) {
+          segmentOnScreen = clip;
+          title.hidden = !clip.title;
+          if (clip.title) label(title, clip.title);
+          subtitles.hidden = !clip.rows;
+          if (clip.rows) {
+            clip.parts ??= clip.rows.map((text) => {
+              const canvas = document.createElement("canvas");
+              canvas.setAttribute("aria-hidden", "true");
+              bitmap.draw(canvas, text);
+              return {
+                canvas,
+                letters: Array.from(text.normalize("NFC")).length,
+              };
+            });
+            subtitles.replaceChildren(
+              ...clip.parts.map(({ canvas }) => canvas),
+            );
+            const text = clip.rows.join(" ");
+            subtitles.setAttribute("aria-label", text);
+            status.textContent = text;
+          }
+          if (withSound && clip.sound) effect(clip.sound);
+        }
+        if (clip.parts) {
+          let visible = Math.floor(elapsed / bitmap.characterDelayMs);
+          for (const { canvas, letters } of clip.parts) {
+            const remaining = Math.max(0, letters - Math.max(0, visible));
+            canvas.style.clipPath = remaining
+              ? `inset(0 ${(100 * remaining) / letters}% 0 0)`
+              : "";
+            visible -= letters;
+          }
+        }
+        if (
+          clip.motion ||
+          clip.pose.dizzinessStart !== null ||
+          renderedClip !== clip
+        ) {
+          Object.assign(story, clip.pose);
+          clip.motion?.(story, elapsed / (clip.end - clip.start));
+          if (clip.pose.dizzinessStart !== null) {
+            Object.assign(
+              story,
+              dizzinessPose(introPosition - clip.pose.dizzinessStart),
+            );
+          }
+          drawStory();
+          renderedClip = clip;
+        }
+        slider.value = String(Math.floor(introPosition));
+        const text = `${timeLabel(introPosition)} / ${timeLabel(duration)}`;
+        if (timelineTime.value !== text) {
+          timelineTime.value = text;
+          slider.setAttribute("aria-valuetext", text);
+        }
+      }
+
+      let resizeFrame;
+      function reflowIntroSubtitles() {
+        if (
+          !introPlaying ||
+          !segments ||
+          getSubtitleColumns() === subtitleColumns
+        )
+          return;
+        const old =
+          segments.find((clip) => introPosition < clip.end) ?? segments.at(-1);
+        const elapsed = introPosition - old.start;
+        const typed = old.rows
+          ? old.rows[0].length * bitmap.characterDelayMs
+          : 0;
+        const cursor =
+          (old.charStart || 0) +
+          Math.min(
+            old.rows?.[0].length || 0,
+            Math.floor(elapsed / bitmap.characterDelayMs),
+          );
+        segments = buildIntro();
+        const matching = segments.filter((clip) => clip.cue === old.cue);
+        const next = old.rows
+          ? (matching.findLast((clip) => clip.charStart <= cursor) ??
+            matching[0])
+          : matching[0];
+        if (next) {
+          const offset = old.rows
+            ? elapsed >= typed
+              ? next.rows[0].length * bitmap.characterDelayMs + elapsed - typed
+              : (cursor - next.charStart) * bitmap.characterDelayMs
+            : elapsed;
+          introPosition = Math.min(
+            next.end - 1,
+            next.start + Math.max(0, offset),
+          );
+        }
+        duration = segments.at(-1).end;
+        slider.max = String(duration);
+        segmentOnScreen = renderedClip = undefined;
+        renderIntro(false);
+      }
+      window.addEventListener("resize", () => {
+        cancelAnimationFrame(resizeFrame);
+        resizeFrame = requestAnimationFrame(reflowIntroSubtitles);
+      });
+
+      let renderedClip;
+      function timeLabel(milliseconds) {
+        const seconds = Math.floor(milliseconds / 1000);
+        return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+      }
+
+      function startIfReady() {
+        if (!running || !images || started) return;
+        started = true;
+        loading.hidden = true;
+        segments = buildIntro();
+        duration = segments.at(-1).end;
+        slider.max = String(duration);
+        timeline.hidden = false;
+        introPlaying = true;
+        renderIntro(false);
+        let previous;
+        function frame(now) {
+          const advancing =
+            previous !== undefined && running && !document.hidden && !scrubbing;
+          if (advancing)
+            introPosition = Math.min(
+              duration,
+              introPosition + Math.min(50, now - previous),
+            );
+          previous = now;
+          if (advancing && introPosition === duration) {
+            introPlaying = false;
+            timeline.hidden = title.hidden = subtitles.hidden = true;
+            if (document.activeElement === slider) slider.blur();
+            playGame();
+            return;
+          }
+          if (advancing) renderIntro(true);
+          requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      }
+
+      slider.addEventListener("pointerdown", () => {
+        scrubbing = true;
+      });
+      function releaseScrub() {
+        scrubbing = false;
+      }
+      window.addEventListener("pointerup", () => {
+        releaseScrub();
+        unlockAudio();
+      });
+      window.addEventListener("pointercancel", releaseScrub);
+      window.addEventListener("blur", releaseScrub);
+      window.addEventListener("pointerdown", unlockAudio, { passive: true });
+      slider.addEventListener("input", () => {
+        if (!introPlaying) return;
+        introPosition = slider.valueAsNumber;
+        renderIntro(false);
+      });
+      function pointerX(event) {
+        const bounds = stage.getBoundingClientRect();
+        return ((event.clientX - bounds.left) * width) / bounds.width;
+      }
+
+      stage.addEventListener("pointerdown", (event) => {
+        if (!game.active || !running || !event.isPrimary || event.button !== 0)
+          return;
+        const x = pointerX(event);
+        if (Math.abs(x - game.tissueX) <= wipeReach) {
+          wipeTear();
+          return;
+        }
+        stage.setPointerCapture(event.pointerId);
+        pointer = {
+          id: event.pointerId,
+          direction: Math.sign(x - game.tissueX),
+        };
+      });
+      stage.addEventListener("lostpointercapture", (event) => {
+        if (pointer?.id === event.pointerId) pointer = undefined;
+      });
+      window.addEventListener("keydown", (event) => {
+        if (event.ctrlKey || event.altKey || event.metaKey) return;
+        if (!event.repeat && audio?.state !== "running") unlockAudio();
+        if (!game.active || !running) return;
+        if (event.key === "ArrowLeft" || event.key === "ArrowUp")
+          movementKeys.add(event.key);
+        else if (event.key === "ArrowRight" || event.code === "Space") {
+          if (!event.repeat) wipeTear();
+        } else return;
+        event.preventDefault();
+      });
+      window.addEventListener("keyup", (event) =>
+        movementKeys.delete(event.key),
+      );
+      window.addEventListener("blur", clearMovement);
+      document.addEventListener("visibilitychange", () => {
+        syncMusic();
+        if (document.hidden) clearMovement();
+      });
+      window.addEventListener("message", (event) => {
+        if (
+          event.source !== window.parent ||
+          event.origin !== parentOrigin ||
+          event.data?.type !== "midge-mini-state"
+        )
+          return;
+        running = event.data.running === true;
+        if (!running) clearMovement();
+        startIfReady();
+        syncMusic();
+      });
+
+      unlockAudio();
+      context.imageSmoothingEnabled = false;
+      Promise.all(
+        Object.entries(files).map(async ([id, file]) => {
+          const image = new Image();
+          image.src = `./scenes/scene_10/${file}`;
+          await image.decode();
+          return [id, image];
+        }),
+      )
+        .then((entries) => {
+          images = Object.fromEntries(entries);
+          startIfReady();
+        })
+        .catch(() => {
+          loading.textContent = "수술실 이미지를 불러올 수 없어요.";
+        });
+    </script>
+  </body>
+</html>

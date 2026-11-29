@@ -1,5 +1,5 @@
 'use strict';
-window.mayflyMinigame = (() => {
+window.midgeMinigame = (() => {
   const overlay = document.getElementById('minigame-overlay');
   const frame = document.getElementById('minigame-frame');
   const localFile = location.protocol === 'file:';
@@ -9,13 +9,13 @@ window.mayflyMinigame = (() => {
   let finishing = false;
 
   function notify() {
-    window.dispatchEvent(new Event('mayfly-minigame-state'));
+    window.dispatchEvent(new Event('midge-minigame-state'));
   }
 
   function sendState() {
     if (!point) return;
-    const play = running && !finishing && !document.hidden && !window.mayflyAdmin?.paused;
-    frame.contentWindow.postMessage({type:'mayfly-mini-state', running:play}, messageOrigin);
+    const play = running && !finishing && !document.hidden && !window.midgeAdmin?.paused;
+    frame.contentWindow.postMessage({type:'midge-mini-state', running:play}, messageOrigin);
     if (play) frame.contentWindow.focus();
   }
 
@@ -33,10 +33,10 @@ window.mayflyMinigame = (() => {
     finishing = true;
     sendState();
     const completed = point;
-    window.mayflyWorld.wipe(completed.color, () => {
+    window.midgeWorld.wipe(completed.color, () => {
       if (point !== completed) return;
-      window.mayflyWorld.complete(completed);
-      window.mayflyLife.reset();
+      window.midgeWorld.complete(completed);
+      window.midgeLife.reset({ highlightGain: true });
       unload();
       document.getElementById('viewport').focus({preventScroll:true});
     });
@@ -50,9 +50,9 @@ window.mayflyMinigame = (() => {
   window.addEventListener('message', event => {
     if (event.source === frame.contentWindow &&
         (event.origin === location.origin || (localFile && event.origin === 'null')) &&
-        event.data?.type === 'mayfly-scene-ended') finish();
+        event.data?.type === 'midge-scene-ended') finish();
   });
-  window.addEventListener('mayfly-admin-state', sendState);
+  window.addEventListener('midge-admin-state', sendState);
   document.addEventListener('visibilitychange', sendState);
 
   return {

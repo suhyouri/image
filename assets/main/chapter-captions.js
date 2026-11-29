@@ -1,15 +1,15 @@
 'use strict';
-window.mayflyChapterCaptions = ({ captions, introTitle, endingTitle, beforeCaptions, beforeEnding }) => {
+window.midgeChapterCaptions = ({ captions, introTitle, endingTitle, typeIntroTitle = true, maxLineLength = 24, beforeCaptions, beforeCaption, beforeEnding, preview, subtitleRenderer = window.midgeBitmapText, titleRenderer = window.midgeBitmapText, introRenderer = titleRenderer, onComplete }) => {
   const subtitles = document.getElementById('subtitles');
   const chapterTitle = document.getElementById('chapter-title');
   const origin = location.protocol === 'file:' ? '*' : location.origin;
   const hold = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-  function wrapCaption(text) {
+  function wrapCaption(text, limit = maxLineLength) {
     const rows = [];
     let row = '';
     for (const word of text.split(' ')) {
-      if (row && row.length + word.length + 1 > 30) {
+      if (row && row.length + word.length + 1 > limit) {
         rows.push(row);
         row = '';
       }
@@ -19,7 +19,7 @@ window.mayflyChapterCaptions = ({ captions, introTitle, endingTitle, beforeCapti
     return rows;
   }
 
-  function typeCaption(element, rows) {
+  function renderCaption(element, rows, typed = true, renderer = element === subtitles ? subtitleRenderer : titleRenderer) {
     element.setAttribute('aria-label', rows.join(' '));
     element.replaceChildren();
     const parts = rows.map(rowText => {
@@ -28,31 +28,59 @@ window.mayflyChapterCaptions = ({ captions, introTitle, endingTitle, beforeCapti
       element.append(canvas);
       return [canvas, rowText];
     });
-    return new Promise(resolve => window.mayflyBitmapText.type(parts, resolve));
+    if (typed) {
+      return new Promise(resolve => renderer.type(parts, resolve));
+    }
+    for (const [canvas, text] of parts) renderer.draw(canvas, text);
   }
 
-  async function showTitle(text) {
+  function pagesFor(text) {
+    if (subtitleRenderer.wrapRows) return subtitleRenderer.wrapRows(text).map(row => [row]);
+    const lines = text.split(/<br\s*\/?>|\r?\n/i);
+    const rows = lines.flatMap(line => wrapCaption(line.trim()));
+    return lines.length > 1 ? [rows] : rows.map(row => [row]);
+  }
+
+  function readingTime(rows) {
+    return Math.max(1400, rows.reduce((total, row) => total + row.length, 0) * 45);
+  }
+
+  async function showTitle(text, typed = true, renderer = titleRenderer, kind = 'ending') {
     subtitles.hidden = true;
     chapterTitle.hidden = false;
-    await typeCaption(chapterTitle, wrapCaption(text));
+    chapterTitle.dataset.titleKind = kind;
+    await renderCaption(chapterTitle, wrapCaption(text, 30), typed, renderer);
     await hold(2000);
     chapterTitle.hidden = true;
   }
 
-  async function play() {
-    if (introTitle) await showTitle(introTitle);
+  async function playCaptions() {
+    if (introTitle) await showTitle(introTitle, typeIntroTitle, introRenderer, 'intro');
     await beforeCaptions?.();
     subtitles.hidden = false;
     for (const text of captions) {
-      for (const row of wrapCaption(text)) {
-        await typeCaption(subtitles, [row]);
-        await hold(Math.max(1400, row.length * 45));
+      await beforeCaption?.(text);
+      for (const page of pagesFor(text)) {
+        await renderCaption(subtitles, page);
+        await hold(readingTime(page));
       }
     }
     await beforeEnding?.();
     if (endingTitle) await showTitle(endingTitle);
+  }
+
+  async function play() {
+    if (preview) {
+      const pages = captions.flatMap(text =>
+        pagesFor(text).map(rows => ({ text, rows, hold: readingTime(rows) }))
+      );
+      await preview({ pages, endingRows: endingTitle ? wrapCaption(endingTitle, 30) : [] });
+    } else {
+      await playCaptions();
+    }
+    await onComplete?.();
     if (window.parent !== window) {
-      window.parent.postMessage({ type: 'mayfly-chapter-transition-ended' }, origin);
+      window.parent.postMessage({ type: 'midge-chapter-transition-ended' }, origin);
     }
   }
 
@@ -60,11 +88,11 @@ window.mayflyChapterCaptions = ({ captions, introTitle, endingTitle, beforeCapti
     play();
   } else {
     function start(event) {
-      if (event.source !== window.parent || event.data?.type !== 'mayfly-chapter-captions-start') return;
+      if (event.source !== window.parent || event.data?.type !== 'midge-chapter-captions-start') return;
       window.removeEventListener('message', start);
       play();
     }
     window.addEventListener('message', start);
-    window.parent.postMessage({ type: 'mayfly-chapter-transition-ready' }, origin);
+    window.parent.postMessage({ type: 'midge-chapter-transition-ready' }, origin);
   }
 };

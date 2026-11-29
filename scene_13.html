@@ -1,0 +1,1167 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>통증을 설명하기 · This Midge</title>
+    <link rel="stylesheet" href="./assets/main/game.css?v=caption-alignment1" />
+    <style>
+      #screen {
+        display: grid;
+        place-items: center;
+        container-type: size;
+        background: #fff;
+      }
+      #scene {
+        position: relative;
+        container-type: size;
+        width: 100%;
+        max-width: calc(100cqh * 1024 / 600);
+        aspect-ratio: 1024 / 600;
+      }
+      #scene-ui {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: min(100%, 1024px);
+        max-width: calc(100cqh * 1024 / 600);
+        aspect-ratio: 1024 / 600;
+        container-type: size;
+        pointer-events: none;
+      }
+      #room,
+      #doctor,
+      #game {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+      #doctor {
+        clip-path: polygon(
+          26.37% 100%,
+          27.15% 91%,
+          27.93% 82.17%,
+          28.71% 74.5%,
+          29.69% 66.67%,
+          30.37% 62.83%,
+          32.13% 58.83%,
+          35.84% 56.17%,
+          39.75% 53.67%,
+          42.87% 50.67%,
+          44.43% 48.5%,
+          43.55% 43.17%,
+          42.87% 34.83%,
+          42.77% 25.33%,
+          43.07% 19.83%,
+          44.04% 16.5%,
+          46.19% 13.67%,
+          48.73% 10.67%,
+          51.07% 9.17%,
+          53.91% 9.17%,
+          56.05% 10.67%,
+          58.3% 13.5%,
+          59.86% 16.5%,
+          60.94% 20.17%,
+          61.23% 25.5%,
+          61.33% 33.17%,
+          60.74% 38.67%,
+          60.25% 43.83%,
+          59.96% 47.67%,
+          60.94% 50%,
+          63.18% 52.5%,
+          65.72% 54.67%,
+          68.85% 56.5%,
+          71.39% 58.67%,
+          73.14% 61.67%,
+          74.32% 65%,
+          74.9% 71%,
+          75.78% 75.83%,
+          76.37% 82.17%,
+          77.05% 91%,
+          78.12% 100%
+        );
+      }
+      #game {
+        touch-action: none;
+        background: #000;
+      }
+      #screen:has(#game:not([hidden])) {
+        background: #000;
+      }
+      #title,
+      #question,
+      #score-panel {
+        position: absolute;
+        margin: 0;
+        padding: 12px 24px;
+        background: #000;
+        color: #fff;
+      }
+      #title {
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+      }
+      #question,
+      #score-panel {
+        bottom: 5%;
+        left: 4.6875%;
+        right: 4.6875%;
+      }
+      #title canvas,
+      #question canvas,
+      #score-panel canvas {
+        display: block;
+        width: auto;
+        height: 3.125cqw;
+        image-rendering: pixelated;
+      }
+      #title canvas {
+        height: 4.1cqw;
+      }
+      #question {
+        height: 6.4453125cqw;
+        padding: 1.171875cqw 2.34375cqw;
+      }
+      #question canvas {
+        height: 3.515625cqw;
+      }
+      #score-panel {
+        --finger-width: 16.6cqw;
+        --score-height: 4.1015625cqw;
+        /* Keep the bar aligned with the captions; the wrist may extend below the screen. */
+        height: 6.4453125cqw;
+        padding: 1.171875cqw 2.34375cqw;
+        text-align: center;
+        overflow: visible;
+        pointer-events: auto;
+      }
+      #scores {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(11, minmax(0, 1fr));
+        gap: 0.8cqw 0.45cqw;
+        margin-bottom: 0;
+      }
+      #scores button {
+        min-width: 0;
+        border: 0;
+        background: #353750;
+        cursor: pointer;
+        padding: 10px 16px;
+      }
+      #scores button {
+        grid-row: 1;
+        display: grid;
+        place-items: center;
+        height: var(--score-height);
+        background: var(--score-color);
+        padding: 0;
+      }
+      #scores button canvas {
+        height: 2.75cqw;
+        margin: 0 auto;
+      }
+      #scores .dark-ink canvas {
+        filter: brightness(0.08);
+      }
+      #scores button[aria-pressed="true"],
+      #scores button:focus-visible {
+        box-shadow:
+          inset 0 0 0 3px #fff,
+          inset 0 0 0 5px #000;
+      }
+      .pain-level {
+        grid-row: 1;
+        justify-self: center;
+      }
+      #scores button.selected-face canvas {
+        filter: none;
+        width: 2.75cqw;
+        height: 2.75cqw;
+      }
+      #score-panel #finger {
+        position: absolute;
+        z-index: 3;
+        top: calc(100% - var(--score-height) / 2);
+        width: var(--finger-width);
+        height: auto;
+        transform: translateX(-2%);
+        transition: left 120ms steps(4, end);
+        pointer-events: none;
+        image-rendering: pixelated;
+      }
+      #loading {
+        position: absolute;
+        left: 24px;
+        top: 12px;
+        margin: 0;
+      }
+      #loading canvas {
+        height: 2cqw;
+        image-rendering: pixelated;
+        filter: brightness(0.08);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="display-frame">
+      <main id="screen" tabindex="-1" aria-label="통증을 설명하기">
+        <div id="scene">
+          <img
+            id="room"
+            src="./scenes/scene_13/roomfordoctor-1024x600%20(1).png"
+            alt=""
+          />
+          <img id="doctor" src="./scenes/scene_08/scene_08_dc_01.png" alt="" />
+          <canvas
+            id="game"
+            width="1024"
+            height="600"
+            aria-hidden="true"
+            hidden
+          ></canvas>
+          <h1 id="title" aria-label="통증을 설명하기" hidden>
+            <canvas aria-hidden="true"></canvas>
+          </h1>
+          <p id="loading" role="status"><canvas aria-hidden="true"></canvas></p>
+          <p id="status" class="sr-only" role="status"></p>
+        </div>
+        <div id="scene-ui">
+          <p id="question" hidden><canvas aria-hidden="true"></canvas></p>
+          <section id="score-panel" aria-label="통증 점수 선택" hidden>
+            <div id="scores" role="group" aria-label="통증 점수 0부터 10까지">
+              <canvas
+                id="finger"
+                width="610"
+                height="498"
+                aria-hidden="true"
+              ></canvas>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <audio
+      id="score-confirm-sound"
+      src="./scenes/scene_13/miss_bell.wav"
+      preload="auto"
+    ></audio>
+    <audio
+      id="score-sound"
+      src="./scenes/scene_13/miss_ddang.wav"
+      preload="auto"
+    ></audio>
+    <audio
+      id="scene-music"
+      src="./scenes/scene_13/bg-hospital.wav"
+      preload="auto"
+      loop
+    ></audio>
+    <script src="./assets/main/display.js"></script>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <!-- scene_13 문구: 아래 값만 수정하면 제목·대사·단어·안내가 바뀝니다. -->
+    <script id="scene13-texts" type="application/json">
+      {
+        "title": "통증을 설명하기",
+        "scoreQuestion": "지금 느끼는 통증을 0에서 10 사이로 표현하자면 몇이죠?",
+        "playQuestion": "느끼는 통증을 설명해 보시겠어요?",
+        "dismissal": ["나쁘지 않은 상태시네요.", "경과를 더 지켜보죠."],
+        "snakeText": "통증을설명하세요",
+        "attempts": [
+          {
+            "pairs": [
+              ["작은손들이서로를잡고있다.", "콕콕찌른다."],
+              ["찌르는것같다.", "뭔가말로하기어렵다."],
+              ["뻐근하다.", "안에뭐가있다."],
+              ["찢어질것같다.", "모르겠다."]
+            ],
+            "targetGroup": 0
+          },
+          {
+            "pairs": [
+              ["찌르는것같다.", "자꾸당긴다."],
+              ["답답하다.", "비튼다."],
+              ["짧다.", "얇은실이있다."],
+              ["뻣뻣하다.", "파고든다."]
+            ],
+            "targetGroup": 2
+          },
+          {
+            "pairs": [
+              ["자꾸빠진다.", "눌리는 듯하다."],
+              ["묵직하다.", "먹먹하다."],
+              ["뻐근하다.", "시큰하다."],
+              ["화끈거린다.", "따끔거린다."]
+            ],
+            "targetGroup": 1
+          }
+        ],
+        "painLevels": [
+          "통증 없음",
+          "약한 통증",
+          "보통 통증",
+          "심한 통증",
+          "아주 심한 통증",
+          "최악의 통증"
+        ],
+        "scoreMarker": "{score}점, {description}",
+        "scoreStatus": "통증 점수 {score}점",
+        "guideAvoid": "주변 표현을 피해 단어에 다가가세요.",
+        "targetStatus": "{word} 표현이 드러났습니다. 뒤따라 닿으세요.",
+        "gameControls": "← 아래  ↑ 위  ↓ 왼쪽  → 오른쪽",
+        "ending": "말하려는 사이에 또 달라졌어요.",
+        "correction": "{fragment} 아니, 지금은...",
+        "confirmHint": "←·↑ 이동   → 결정",
+        "scoreControls": "← ↑ 이동   → 결정",
+        "confirmLabel": "결정",
+        "loading": "장면을 불러오는 중입니다.",
+        "loadError": "장면 이미지를 불러오지 못했습니다."
+      }
+    </script>
+    <script id="scene13-game">
+      "use strict";
+
+      (() => {
+        const screen = document.getElementById("screen");
+        const canvas = document.getElementById("game");
+        const context = canvas.getContext("2d", { alpha: false });
+        const room = document.getElementById("room");
+        const doctor = document.getElementById("doctor");
+        const title = document.getElementById("title");
+        const question = document.getElementById("question");
+        const scorePanel = document.getElementById("score-panel");
+        const scores = document.getElementById("scores");
+        const finger = document.getElementById("finger");
+        const status = document.getElementById("status");
+        const loading = document.getElementById("loading");
+        const bitmap = window.midgeBitmapText;
+        const standalone = window.parent === window;
+        const origin = location.protocol === "file:" ? "null" : location.origin;
+        // Cover the entire 1024 × 600 canvas with roughly 28px movement cells.
+        const cols = Math.ceil(canvas.width / 28);
+        const rows = Math.ceil(canvas.height / 28);
+        const cellWidth = canvas.width / cols;
+        const cellHeight = canvas.height / rows;
+        const tileTextSize = 30; // 20단어·이동하는 문장의 글자 크기 (캔버스 px)
+        const spokenTextScale = 1.5; // 하단 대사 글자 배율 (기본 글꼴 18px)
+        const stepTime = 0.15;
+        const wordStepTime = stepTime / 2;
+        const wordRoamTime = stepTime * 1.25;
+        const wordEscapeDistance = 3;
+        const utterancePause = 0.95;
+        const afterUtteranceHold = 0.8;
+        const subtitleHold = 0.8;
+        const characterTime = bitmap.characterDelayMs / 1000;
+        // All editable scene copy lives in scene_13.html (#scene13-texts).
+        const texts = JSON.parse(
+          document.getElementById("scene13-texts").textContent,
+        );
+        const formatText = (template, values) =>
+          template.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ""));
+        const {
+          scoreQuestion,
+          playQuestion,
+          dismissal,
+          snakeText,
+          attempts,
+          painLevels,
+        } = texts;
+        const minimumGameScore = 5;
+        const directions = [
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+          [0, -1],
+        ];
+        const arrowTurns = {
+          ArrowLeft: 1,
+          ArrowUp: 3,
+          ArrowDown: 2,
+          ArrowRight: 0,
+        };
+        const regions = [
+          [0, 0],
+          [0, rows - 8],
+          [cols - 11, 0],
+          [cols - 11, rows - 8],
+        ];
+        const glyphs = new Map();
+        const spoken = document.createElement("canvas");
+        const scoreButtons = [];
+        let running = standalone;
+        const scoreSound = document.getElementById("score-sound");
+        scoreSound.volume = 0.5;
+        const scoreConfirmSound = document.getElementById(
+          "score-confirm-sound",
+        );
+        scoreConfirmSound.volume = 0.5;
+        const sceneMusic = document.getElementById("scene-music");
+        sceneMusic.volume = 0.45;
+
+        function syncMusic() {
+          if (!running || document.hidden) sceneMusic.pause();
+          else if (sceneMusic.paused) sceneMusic.play().catch(() => {});
+        }
+        window.addEventListener("keydown", syncMusic);
+        window.addEventListener("pointerdown", syncMusic);
+        window.addEventListener("pagehide", () => sceneMusic.pause());
+        syncMusic();
+        let finished = false;
+        let lastTime;
+        let mode = "loading";
+        let phaseTime = 0;
+        let questionRows = [];
+        let visibleQuestion = "";
+        let score = 5;
+        let accumulator = 0;
+        let movement = 0;
+        let pendingTurn = 0;
+        let snake;
+        const snakeLetters = letters(snakeText);
+        let groups;
+        let activeWord;
+        let movingWords = [];
+        let doctorSpeaking = false;
+        let blockedCells;
+        let attemptIndex = 0;
+        let utterance = null;
+        let shownLine = null;
+        let wheelActive = false;
+        let wheelScoreStep = -Infinity;
+        let swipe;
+
+        function label(element, text) {
+          bitmap.draw(element.querySelector("canvas"), text);
+          element.setAttribute("aria-label", text);
+        }
+
+        for (let value = 0; value <= 10; value++) {
+          const button = document.createElement("button");
+          const number = document.createElement("canvas");
+          button.type = "button";
+          const gray = Math.round(255 * (1 - value / 10));
+          button.style.setProperty(
+            "--score-color",
+            `rgb(${gray}, ${gray}, ${gray})`,
+          );
+          button.classList.toggle("dark-ink", value <= 5);
+          number.setAttribute("aria-hidden", "true");
+          button.append(number);
+          label(button, String(value));
+          button.addEventListener("click", () => {
+            if (running && mode === "score") setScore(value);
+          });
+          scores.insertBefore(button, finger);
+          scoreButtons.push(button);
+        }
+
+        function drawPainFace(image, level) {
+          const brush = image.getContext("2d");
+          const edges = [6, 4, 3, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 3, 4, 6];
+          brush.fillStyle = "#202020";
+          edges.forEach((edge, y) => brush.fillRect(edge, y, 16 - edge * 2, 1));
+          brush.fillStyle = "#e7e7e7";
+          for (let y = 1; y < 15; y++) {
+            const edge = Math.max(edges[y] + 1, edges[y - 1], edges[y + 1]);
+            brush.fillRect(edge, y, 16 - edge * 2, 1);
+          }
+          brush.fillStyle = "#202020";
+          for (const x of [4, 10]) brush.fillRect(x, 6, 2, level >= 4 ? 1 : 2);
+          if (level >= 3) {
+            for (const [x, y] of [
+              [3, 4],
+              [4, 4],
+              [5, 5],
+              [10, 5],
+              [11, 4],
+              [12, 4],
+            ])
+              brush.fillRect(x, y, 1, 1);
+          }
+          const mouth = [
+            [10, 11, 12, 12, 12, 12, 11, 10],
+            [10, 11, 11, 11, 11, 11, 11, 10],
+            [11, 11, 11, 11, 11, 11, 11, 11],
+            [12, 11, 10, 10, 10, 10, 11, 12],
+            [12, 11, 10, 9, 9, 10, 11, 12],
+            [12, 11, 10, 9, 9, 10, 11, 12],
+          ][level];
+          mouth.forEach((y, index) => brush.fillRect(index + 4, y, 1, 1));
+          if (level === 5) brush.fillRect(6, 10, 4, 2);
+        }
+
+        function drawFinger(image) {
+          const outline = new Path2D(
+            "M318 102 Q330 96 343 111 L394 166 L423 187 " +
+              "Q440 168 468 191 Q480 172 507 183 L561 222 Q609 243 621 272 " +
+              "L648 372 Q653 402 700 425 L796 511 L922 600 H659 " +
+              "L586 534 L487 486 Q425 459 395 415 L367 353 L315 296 " +
+              "Q304 270 327 273 Q355 274 379 302 L419 345 " +
+              "Q405 277 384 245 L352 200 Q321 166 315 129 Q311 113 318 102 Z",
+          );
+          const brush = finger.getContext("2d");
+          brush.translate(-312, -102);
+          brush.clip(outline);
+          brush.drawImage(image, 0, 0);
+        }
+
+        function setScore(value) {
+          const nextScore = Math.max(0, Math.min(10, value));
+          if (nextScore !== score) {
+            scoreSound.currentTime = 0;
+            scoreSound.play().catch(() => {});
+          }
+          score = nextScore;
+          scoreButtons.forEach((button, index) => {
+            const selected = index === score;
+            button.setAttribute("aria-pressed", String(selected));
+            button.classList.toggle("selected-face", selected);
+            const canvas = button.querySelector("canvas");
+            if (selected) {
+              const level = Math.min(
+                painLevels.length - 1,
+                Math.floor(index / 2),
+              );
+              canvas.width = canvas.height = 16;
+              drawPainFace(canvas, level);
+              button.setAttribute(
+                "aria-label",
+                formatText(texts.scoreMarker, {
+                  score: index,
+                  description: painLevels[level],
+                }),
+              );
+            } else {
+              label(button, String(index));
+            }
+          });
+          const button = scoreButtons[score];
+          const bounds = scores.getBoundingClientRect();
+          const cellBounds = button.getBoundingClientRect();
+          finger.style.left = bounds.width
+            ? `${((cellBounds.left + cellBounds.width / 2 - bounds.left) / bounds.width) * 100}%`
+            : `${((score + 0.5) / 11) * 100}%`;
+          status.textContent = formatText(texts.scoreStatus, { score });
+        }
+
+        function showQuestion(nextMode, ...lines) {
+          mode = nextMode;
+          phaseTime = 0;
+          questionRows = [];
+          for (const line of lines) {
+            let row = "";
+            for (const word of line.split(" ")) {
+              if (row && row.length + word.length + 1 > 24) {
+                questionRows.push(row);
+                row = "";
+              }
+              row += row ? ` ${word}` : word;
+            }
+            questionRows.push(row);
+          }
+          const text = lines.join(" ");
+          visibleQuestion = "";
+          bitmap.draw(question.querySelector("canvas"), visibleQuestion);
+          question.setAttribute("aria-label", text);
+          question.hidden = false;
+          status.textContent = text;
+        }
+
+        function questionFinished() {
+          let elapsed = phaseTime;
+          for (const row of questionRows) {
+            const duration = row.length * characterTime + subtitleHold;
+            if (elapsed < duration) {
+              const visible = row.slice(0, Math.floor(elapsed / characterTime));
+              if (visible !== visibleQuestion) {
+                visibleQuestion = visible;
+                bitmap.draw(question.querySelector("canvas"), visible);
+              }
+              return false;
+            }
+            elapsed -= duration;
+          }
+          return true;
+        }
+
+        function askForScore() {
+          title.hidden = true;
+          showQuestion("score-question", scoreQuestion);
+        }
+
+        function showScoreControls() {
+          mode = "score-controls";
+          phaseTime = 0;
+          label(question, texts.scoreControls);
+          question.hidden = false;
+          status.textContent = texts.scoreControls;
+        }
+
+        function showScore() {
+          mode = "score";
+          question.hidden = true;
+          scorePanel.hidden = false;
+          setScore(score);
+        }
+
+        function confirmScore() {
+          if (!running || mode !== "score") return;
+          scorePanel.hidden = true;
+          scoreConfirmSound.currentTime = 0;
+          scoreConfirmSound.play().catch(() => {});
+          if (score < minimumGameScore) showQuestion("dismissal", ...dismissal);
+          else showQuestion("question", playQuestion);
+          screen.focus({ preventScroll: true });
+        }
+
+        function letters(text) {
+          return Array.from(text).filter((letter) => !/[\s.]/.test(letter));
+        }
+
+        function glyph(letter) {
+          if (!glyphs.has(letter)) {
+            const image = document.createElement("canvas");
+            bitmap.draw(image, letter);
+            glyphs.set(letter, image);
+          }
+          return glyphs.get(letter);
+        }
+
+        function loadImage(src) {
+          const image = new Image();
+          image.src = src;
+          return image.decode().then(() => image);
+        }
+
+        function makePair(pair, region) {
+          const [across, down] = pair.map(letters);
+          let crossing = [across.length - 1, down.length - 1];
+          let best = Infinity;
+          across.forEach((letter, x) =>
+            down.forEach((other, y) => {
+              if (letter !== other) return;
+              const score =
+                Math.abs(x - (across.length - 1) / 2) +
+                Math.abs(y - (down.length - 1) / 2);
+              if (score < best) {
+                best = score;
+                crossing = [x, y];
+              }
+            }),
+          );
+          const left = Math.max(
+            0,
+            Math.min(
+              cols - across.length,
+              region[0] + Math.floor((11 - across.length) / 2),
+            ),
+          );
+          const top = Math.max(
+            0,
+            Math.min(
+              rows - down.length,
+              region[1] + Math.floor((8 - down.length) / 2),
+            ),
+          );
+          return [
+            {
+              text: pair[0],
+              cells: across.map((letter, x) => ({
+                x: left + x,
+                y: top + crossing[1],
+                letter,
+              })),
+            },
+            {
+              text: pair[1],
+              cells: down.map((letter, y) => ({
+                x: left + crossing[0],
+                y: top + y,
+                letter,
+              })),
+            },
+          ];
+        }
+
+        function resetSnake() {
+          movement = pendingTurn = 0;
+          snake = snakeLetters.map((_, index) => ({
+            x: Math.floor(cols / 2) - index,
+            y: Math.floor(rows / 2),
+          }));
+        }
+
+        function setSpokenLine(text, speaker = "patient") {
+          const nextDoctor = speaker === "doctor";
+          const changedSpeaker = doctorSpeaking !== nextDoctor;
+          doctorSpeaking = nextDoctor;
+          if (text === shownLine && !changedSpeaker) return;
+          shownLine = text;
+          bitmap.draw(spoken, text);
+          if (doctorSpeaking) {
+            const brush = spoken.getContext("2d");
+            brush.globalCompositeOperation = "source-in";
+            brush.fillStyle = "#000";
+            brush.fillRect(0, 0, spoken.width, spoken.height);
+            brush.globalCompositeOperation = "source-over";
+          }
+        }
+
+        function showAttempt() {
+          const { pairs, targetGroup } = attempts[attemptIndex];
+          groups = pairs.map((pair, index) => makePair(pair, regions[index]));
+          activeWord = groups[targetGroup][0];
+          movingWords = attemptIndex === 0 ? [activeWord] : groups.flat();
+          for (const word of movingWords) {
+            word.revealed = false;
+            word.moveClock = 0;
+            word.backwards = false;
+          }
+          blockedCells = new Set(
+            groups
+              .flat()
+              .filter((word) => !movingWords.includes(word))
+              .flatMap((word) => word.cells.map(cellKey)),
+          );
+          if (snake.some(isGrayCell)) resetSnake();
+          accumulator = 0;
+          status.textContent = texts.guideAvoid;
+        }
+
+        function showGameControls() {
+          mode = "game-controls";
+          phaseTime = 0;
+          label(question, texts.gameControls);
+          question.hidden = false;
+          status.textContent = texts.gameControls;
+        }
+
+        function beginPlay() {
+          mode = "game";
+          sceneMusic.pause();
+          sceneMusic.src = "./scenes/scene_13/urgent-long.aac";
+          sceneMusic.loop = true;
+          syncMusic();
+          accumulator = attemptIndex = 0;
+          utterance = null;
+          resetSnake();
+          showAttempt();
+          setSpokenLine("");
+          question.hidden = true;
+          room.hidden = true;
+          doctor.hidden = true;
+          canvas.hidden = false;
+        }
+
+        function turn(next) {
+          if (next === (movement + 2) % directions.length) return;
+          pendingTurn = next;
+        }
+
+        function sameCell(a, b) {
+          return a.x === b.x && a.y === b.y;
+        }
+
+        function cellKey({ x, y }) {
+          return y * cols + x;
+        }
+
+        function isGrayCell(cell) {
+          const word = movingWords.find((word) =>
+            word.cells.some((part) => sameCell(part, cell)),
+          );
+          if (word) return !word.revealed;
+          return blockedCells.has(cellKey(cell));
+        }
+
+        function boardDistance(a, b) {
+          const dx = Math.abs(a.x - b.x);
+          const dy = Math.abs(a.y - b.y);
+          return Math.min(dx, cols - dx) + Math.min(dy, rows - dy);
+        }
+
+        function chooseWordStep(path, head, nearby) {
+          const [lead, neck] = path;
+          const body = path.slice(0, -1);
+          let destination;
+          let best = -Infinity;
+          for (const [dx, dy] of directions) {
+            const next = { x: lead.x + dx, y: lead.y + dy };
+            if (next.x < 0 || next.x >= cols || next.y < 0 || next.y >= rows)
+              continue;
+            if (
+              body.some((part) => sameCell(part, next)) ||
+              snake.some((part) => sameCell(part, next)) ||
+              blockedCells.has(cellKey(next))
+            )
+              continue;
+            const bends = dx !== lead.x - neck.x || dy !== lead.y - neck.y;
+            const priority = nearby
+              ? boardDistance(next, head) + (bends ? 0.5 : 0)
+              : Math.random() + (bends ? 0.2 : 0);
+            if (priority > best) {
+              best = priority;
+              destination = next;
+            }
+          }
+          return destination;
+        }
+
+        function moveWord(word, head, nearby) {
+          const path = word.cells.slice();
+          if (word.backwards) path.reverse();
+          let destination = chooseWordStep(path, head, nearby);
+          if (!destination) {
+            path.reverse();
+            destination = chooseWordStep(path, head, nearby);
+            if (!destination) return;
+            word.backwards = !word.backwards;
+          }
+          const shifted = path.map(({ letter }, index) => {
+            const { x, y } = index === 0 ? destination : path[index - 1];
+            return { x, y, letter };
+          });
+          word.cells = word.backwards ? shifted.reverse() : shifted;
+        }
+
+        function advanceWord(dt) {
+          const head = snake[0];
+          for (const word of movingWords) {
+            const nearby = word.cells.some(
+              (part) => boardDistance(part, head) <= wordEscapeDistance,
+            );
+            if (!word.revealed) {
+              if (!nearby) continue;
+              word.revealed = true;
+              word.moveClock = wordStepTime;
+              status.textContent = formatText(texts.targetStatus, {
+                word: word.text,
+              });
+            } else {
+              word.moveClock += dt;
+            }
+            const interval = nearby ? wordStepTime : wordRoamTime;
+            while (word.moveClock >= interval) {
+              word.moveClock -= interval;
+              moveWord(word, head, nearby);
+            }
+          }
+        }
+
+        function moveSnake() {
+          const [dx, dy] = directions[pendingTurn];
+          const head = {
+            x: (snake[0].x + dx + cols) % cols,
+            y: (snake[0].y + dy + rows) % rows,
+          };
+          if (isGrayCell(head)) return;
+          if (snake.slice(0, -1).some((part) => sameCell(head, part))) {
+            resetSnake();
+            return;
+          }
+          movement = pendingTurn;
+          snake.unshift(head);
+          snake.pop();
+          const touched = movingWords.find((word) =>
+            word.cells.some((part) => sameCell(head, part)),
+          );
+          if (!touched) return;
+          const phrases = {
+            "찌른다.": "찌르려 해요",
+            "조인다.": "조이려 해요",
+            "누른다.": "누르려 해요",
+            "비튼다.": "비틀려 해요",
+            "잡아당긴다.": "잡아당기려 해요",
+            "긁는다.": "긁으려 해요",
+            "당긴다.": "당기려 해요",
+            "파고든다.": "파고들려 해요",
+          };
+          const lines =
+            attemptIndex === 0
+              ? [
+                  ["patient", "작은 손들이 서로를 잡고 있는 느낌이예요..."],
+                  ["doctor", "그게 무슨 말이죠?"],
+                  ["patient", "그게 무슨 말이냐면..."],
+                ]
+              : attemptIndex === 1
+                ? [
+                    [
+                      "patient",
+                      `뭔가 ${phrases[touched.text] || touched.text}`,
+                    ],
+                    ["doctor", "좀 더 자세히 설명해보시겠어요?"],
+                    ["patient", "제 말은,,,"],
+                  ]
+                : [["patient", "저도 잘 모르겠어요..."]];
+          utterance = { lines, index: 0, elapsed: 0 };
+          accumulator = 0;
+          setSpokenLine("");
+          status.textContent = lines[0][1];
+        }
+
+        function drawLetter(x, y, letter) {
+          const px = x * cellWidth;
+          const py = y * cellHeight;
+          if (letter === "●") {
+            context.fillStyle = "#fff";
+            context.beginPath();
+            context.arc(
+              px + cellWidth / 2,
+              py + cellHeight / 2,
+              tileTextSize * 0.3,
+              0,
+              Math.PI * 2,
+            );
+            context.fill();
+            return;
+          }
+          context.drawImage(
+            glyph(letter),
+            px + (cellWidth - tileTextSize) / 2,
+            py + (cellHeight - tileTextSize) / 2,
+            tileTextSize,
+            tileTextSize,
+          );
+        }
+
+        function drawGame() {
+          context.fillStyle = "#000";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          for (const group of groups) {
+            for (const word of group) {
+              if (word === activeWord) continue;
+              for (const { x, y, letter } of word.cells)
+                drawLetter(x, y, attemptIndex === 2 ? "●" : letter);
+            }
+          }
+          if (activeWord) {
+            for (const { x, y, letter } of activeWord.cells)
+              drawLetter(x, y, attemptIndex === 2 ? "●" : letter);
+          }
+          snake.forEach(({ x, y }, index) => {
+            drawLetter(x, y, attemptIndex === 2 ? "●" : snakeLetters[index]);
+          });
+          if (shownLine || utterance) {
+            const y = 500;
+            context.fillStyle = doctorSpeaking ? "#fff" : "#000";
+            context.fillRect(48, y, 928, 70);
+            if (doctorSpeaking) {
+              const size = 48;
+              context.drawImage(doctor, 430, 50, 210, 260, 60, y + 7, size, 56);
+            }
+            context.drawImage(
+              spoken,
+              doctorSpeaking ? 120 : 72,
+              y + 21,
+              spoken.width * spokenTextScale,
+              spoken.height * spokenTextScale,
+            );
+          }
+        }
+
+        function finishPlay() {
+          mode = "result";
+          const ending = texts.ending;
+          setSpokenLine(ending);
+          status.textContent = ending;
+          freezeScene();
+        }
+
+        function freezeScene() {
+          finished = true;
+          running = false;
+          syncMusic();
+        }
+
+        function advanceUtterance(dt) {
+          utterance.elapsed += dt;
+          const [speaker, text] = utterance.lines[utterance.index];
+          setSpokenLine(
+            text.slice(0, Math.floor(utterance.elapsed / characterTime)),
+            speaker,
+          );
+          if (utterance.elapsed < text.length * characterTime + 1.5) return;
+          if (++utterance.index < utterance.lines.length) {
+            utterance.elapsed = 0;
+            setSpokenLine("", utterance.lines[utterance.index][0]);
+            status.textContent = utterance.lines[utterance.index][1];
+            return;
+          }
+          utterance = null;
+          if (attemptIndex === 2) {
+            mode = "result";
+            freezeScene();
+            return;
+          }
+          attemptIndex++;
+          setSpokenLine("");
+          resetSnake();
+          showAttempt();
+        }
+
+        function advanceGame(dt) {
+          if (utterance) {
+            advanceUtterance(dt);
+          } else {
+            accumulator += dt;
+            while (accumulator >= stepTime && !utterance) {
+              accumulator -= stepTime;
+              moveSnake();
+            }
+            if (!utterance) advanceWord(dt);
+          }
+          drawGame();
+        }
+
+        function frame(time) {
+          const dt =
+            lastTime === undefined
+              ? 0
+              : Math.min(0.05, (time - lastTime) / 1000);
+          lastTime = time;
+          if (running && !document.hidden) {
+            phaseTime += dt;
+            if (mode === "title" && phaseTime >= 1.7) askForScore();
+            if (mode === "score-question" && questionFinished())
+              showScoreControls();
+            if (mode === "score-controls" && phaseTime >= 4) showScore();
+            if (mode === "question" && questionFinished()) showGameControls();
+            if (mode === "game-controls" && phaseTime >= 4) beginPlay();
+            if (mode === "dismissal" && questionFinished()) freezeScene();
+            if (mode === "game") advanceGame(dt);
+          }
+          if (!finished) requestAnimationFrame(frame);
+        }
+
+        window.addEventListener("keydown", (event) => {
+          if (!running || event.altKey || event.ctrlKey || event.metaKey)
+            return;
+          if (mode === "score") {
+            if (event.key === "ArrowLeft") setScore(score - 1);
+            else if (event.key === "ArrowUp") setScore(score + 1);
+            else if (event.key === "ArrowRight") {
+              if (!event.repeat) confirmScore();
+            } else return;
+          } else if (
+            mode === "game" &&
+            !utterance &&
+            Object.hasOwn(arrowTurns, event.key)
+          ) {
+            turn(arrowTurns[event.key]);
+          } else return;
+          event.preventDefault();
+        });
+
+        canvas.addEventListener("pointerdown", (event) => {
+          if (
+            !running ||
+            mode !== "game" ||
+            utterance ||
+            !event.isPrimary ||
+            event.button !== 0
+          )
+            return;
+          swipe = { x: event.clientX, y: event.clientY, id: event.pointerId };
+          canvas.setPointerCapture(event.pointerId);
+        });
+        canvas.addEventListener("pointerup", (event) => {
+          if (swipe?.id !== event.pointerId) return;
+          const dx = event.clientX - swipe.x;
+          const dy = event.clientY - swipe.y;
+          swipe = null;
+          if (
+            !running ||
+            mode !== "game" ||
+            utterance ||
+            Math.hypot(dx, dy) < 12
+          )
+            return;
+          turn(
+            Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3,
+          );
+        });
+        canvas.addEventListener("lostpointercapture", () => {
+          swipe = null;
+        });
+
+        function handleWheels(left, right) {
+          if (
+            ![left, right].every(
+              (value) => Number.isFinite(value) && Math.abs(value) <= 1,
+            )
+          )
+            return;
+          const now = performance.now();
+          const leftOn = Math.abs(left) > 0.23;
+          const rightOn = Math.abs(right) > 0.23;
+          if (!leftOn && !rightOn) {
+            wheelActive = false;
+            return;
+          }
+          if (mode === "score" && leftOn && rightOn) {
+            confirmScore();
+          } else if (mode === "score" && now - wheelScoreStep >= 235) {
+            wheelScoreStep = now;
+            setScore(score + (rightOn ? 1 : -1));
+          } else if (
+            mode === "game" &&
+            !utterance &&
+            !wheelActive &&
+            leftOn !== rightOn
+          ) {
+            turn((movement + (rightOn ? 1 : 3)) % directions.length);
+          }
+          wheelActive = true;
+        }
+
+        window.addEventListener("message", (event) => {
+          if (
+            standalone ||
+            event.source !== window.parent ||
+            event.origin !== origin
+          )
+            return;
+          if (event.data?.type === "midge-mini-state") {
+            running = event.data.running === true && !finished;
+            syncMusic();
+            lastTime = undefined;
+            wheelActive = false;
+            swipe = null;
+          } else if (running && event.data?.type === "midge-wheel-input") {
+            handleWheels(event.data.left, event.data.right);
+          }
+        });
+        document.addEventListener("visibilitychange", () => {
+          syncMusic();
+          lastTime = undefined;
+          swipe = null;
+          wheelActive = false;
+        });
+
+        label(title, texts.title);
+        label(loading, texts.loading);
+        context.imageSmoothingEnabled = false;
+        Promise.all([
+          room.decode(),
+          doctor.decode(),
+          loadImage("./scenes/scene_13/point-finger-1024x600.png"),
+        ])
+          .then(([, , pointerImage]) => {
+            drawFinger(pointerImage);
+            loading.hidden = true;
+            title.hidden = false;
+            mode = "title";
+            phaseTime = 0;
+            requestAnimationFrame(frame);
+          })
+          .catch(() => {
+            label(loading, texts.loadError);
+          });
+      })();
+    </script>
+  </body>
+</html>

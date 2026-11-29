@@ -1,0 +1,1265 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>하늘을 비난하기 · This Midge</title>
+    <link rel="stylesheet" href="./assets/main/game.css" />
+    <style>
+      @font-face {
+        font-family: "Midge Gulim";
+        src: url("./assets/fonts/gulim.woff2") format("woff2");
+        font-style: normal;
+        font-weight: 400;
+        font-display: block;
+      }
+      #screen {
+        font-family: "Midge Gulim", Gulim, "굴림", sans-serif;
+        display: grid;
+        place-items: center;
+        container-type: size;
+        background: #10232c;
+      }
+      #scene {
+        --karaoke-gutter: 4.6875%;
+        position: relative;
+        container-type: inline-size;
+        width: 100%;
+        max-width: calc(100cqh * 1024 / 600);
+        aspect-ratio: 1024 / 600;
+        overflow: hidden;
+        isolation: isolate;
+        background: #175a82;
+      }
+      #screen #scene canvas {
+        image-rendering: auto;
+      }
+      #screen #title canvas,
+      #screen #controls-guide canvas,
+      #screen #apology-heading canvas {
+        image-rendering: pixelated;
+      }
+      #sky,
+      #lyrics {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+      #hand {
+        position: absolute;
+        right: -6.125%;
+        bottom: -7%;
+        width: 54.46875%;
+        height: auto;
+        transform-origin: 77.45% 98.92%;
+        image-rendering: pixelated;
+        pointer-events: none;
+      }
+      #shade {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          90deg,
+          #04162cb5,
+          #04162c73 35%,
+          #04162c00 69%
+        );
+        mask-image: linear-gradient(180deg, transparent 12%, black 62%);
+        pointer-events: none;
+      }
+      #portraits {
+        position: absolute;
+        top: 3%;
+        left: 14%;
+        width: 30%;
+        height: 42%;
+        mix-blend-mode: multiply;
+        mask-image: radial-gradient(
+          ellipse at 50% 49%,
+          #000 30%,
+          #000a 53%,
+          transparent 73%
+        );
+        pointer-events: none;
+      }
+      #portraits img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transform: translateY(16%);
+        opacity: 0;
+        image-rendering: pixelated;
+      }
+      #title,
+      #play,
+      #error {
+        position: absolute;
+        left: 4.6875%;
+        margin: 0;
+        padding: 12px 22px;
+        background: #10232c;
+        color: #fff;
+      }
+      #title {
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+      }
+      #controls-guide {
+        position: absolute;
+        left: 4.6875%;
+        right: 4.6875%;
+        bottom: 5%;
+        margin: 0;
+        padding: 1.171875cqw 2.34375cqw;
+        height: 6.4453125cqw;
+        align-items: center;
+        justify-content: center;
+        background: #000;
+        color: #fff;
+      }
+      #controls-guide:not([hidden]) {
+        display: flex;
+      }
+      #controls-guide canvas {
+        display: block;
+        height: 3.515625cqw;
+        width: auto;
+        image-rendering: pixelated;
+      }
+      #title canvas,
+      #play canvas {
+        display: block;
+        height: 4.1cqw;
+        width: auto;
+        image-rendering: pixelated;
+      }
+      #play,
+      #error {
+        bottom: 5%;
+      }
+      #play {
+        border: 0;
+        cursor: pointer;
+      }
+      #scene:has(#play:not([hidden])) #hand {
+        z-index: 1;
+      }
+      #play canvas {
+        height: 2.4cqw;
+      }
+      #play:focus-visible {
+        outline: 3px solid #ffe985;
+        outline-offset: 4px;
+      }
+      #song-timeline {
+        position: absolute;
+        z-index: 2;
+        inset: auto var(--karaoke-gutter) 1%;
+        height: 4.5%;
+        padding-inline: 1cqw;
+        align-items: center;
+        gap: 1cqw;
+        background: #102947;
+        border: 2px solid #183960;
+        border-top-color: #6ea6d5;
+        border-left-color: #4876a7;
+      }
+      #song-timeline:not([hidden]) {
+        display: flex;
+      }
+      #song-position {
+        --song-progress: 0%;
+        --track-fill: linear-gradient(
+          to right,
+          #ffe377 0 var(--song-progress),
+          #24476c var(--song-progress) 100%
+        );
+        appearance: none;
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        margin: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+      #song-position:focus-visible {
+        outline: 2px solid #ffe377;
+        outline-offset: 2px;
+      }
+      #song-position::-webkit-slider-runnable-track {
+        height: 1cqw;
+        background: var(--track-fill);
+        box-shadow: inset 0 -0.22cqw #081a32aa;
+      }
+      #song-position::-moz-range-track {
+        height: 1cqw;
+        background: var(--track-fill);
+        box-shadow: inset 0 -0.22cqw #081a32aa;
+      }
+      #song-position::-webkit-slider-thumb {
+        appearance: none;
+        width: 1.45cqw;
+        height: 1.45cqw;
+        margin-top: -0.225cqw;
+        background: #fff2a9;
+        box-shadow: inset -0.25cqw -0.25cqw #bc852b;
+      }
+      #song-position::-moz-range-thumb {
+        width: 1.45cqw;
+        height: 1.45cqw;
+        border: 0;
+        border-radius: 0;
+        background: #fff2a9;
+        box-shadow: inset -0.25cqw -0.25cqw #bc852b;
+      }
+      #song-time canvas {
+        display: block;
+        height: 1.76cqw;
+        width: auto;
+        image-rendering: pixelated;
+      }
+      #song-banner {
+        position: absolute;
+        z-index: 2;
+        inset: 1.5% var(--karaoke-gutter) auto;
+        margin: 0;
+        min-height: 4cqw;
+        align-items: center;
+        background: linear-gradient(
+          #64a7df 0 12%,
+          #4389cf 12% 36%,
+          #326db5 36% 62%,
+          #25569a 62% 85%,
+          #1b407e 85% 100%
+        );
+        border: 2px solid #8ad8f4;
+        border-right-color: #193d71;
+        border-bottom-color: #193d71;
+        box-shadow:
+          0 2px 0 #102947,
+          inset 0 -2px #76afd6;
+      }
+      #song-banner:not([hidden]) {
+        display: flex;
+      }
+      #song-banner canvas {
+        display: block;
+        height: 2cqw;
+        width: auto;
+        image-rendering: pixelated;
+      }
+      #song-banner-label,
+      #song-banner-number,
+      #song-banner-title {
+        padding: 0.55cqw 0.85cqw;
+      }
+      #song-banner-label {
+        align-self: stretch;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(
+          #e5f7ff 0 12%,
+          #c7edff 12% 84%,
+          #9acbe8 84%
+        );
+      }
+      #song-banner-label canvas {
+        filter: brightness(0.24) sepia(1) hue-rotate(168deg) saturate(2.2);
+      }
+      #song-banner-number {
+        border-right: 1px solid #99d7ffaa;
+      }
+      #song-banner-title {
+        min-width: 0;
+      }
+      #song-banner-title canvas {
+        max-width: 100%;
+      }
+      #song-count {
+        display: flex;
+        flex: 0 0 auto;
+        align-self: stretch;
+        align-items: center;
+        gap: 0.55cqw;
+        margin-left: auto;
+        padding: 0 0.65cqw;
+        border-left: 1px solid #99d7ffaa;
+        background: linear-gradient(
+          #376ca9 0 12%,
+          #234a83 12% 84%,
+          #142e5b 84%
+        );
+      }
+      #song-count canvas {
+        height: 1.75cqw;
+      }
+      #song-coin {
+        position: relative;
+        width: 1.6cqw;
+        height: 1.6cqw;
+        background: #ffe377;
+        box-shadow: inset 0 0 0 0.19cqw #b8792a;
+        clip-path: polygon(
+          25% 0,
+          75% 0,
+          100% 25%,
+          100% 75%,
+          75% 100%,
+          25% 100%,
+          0 75%,
+          0 25%
+        );
+      }
+      #song-coin::after {
+        content: "";
+        position: absolute;
+        inset: 25% 42%;
+        background: #b8792a;
+      }
+      #apology-heading,
+      #apology-subtitle {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        margin: 0;
+        padding: 1.2cqw 2cqw;
+        background: #10232c;
+        color: #fff;
+      }
+      #apology canvas {
+        display: block;
+        margin-inline: auto;
+        height: 3cqw;
+        width: auto;
+        image-rendering: pixelated;
+      }
+      #apology-heading {
+        top: 50%;
+        transform: translate(-50%, -50%);
+        padding: 12px 22px;
+        background: #000;
+      }
+      #apology-heading canvas {
+        height: 4.1cqw;
+      }
+      #apology-subtitle {
+        inset: auto 4.6875% 5%;
+        transform: none;
+        min-height: 5.5cqw;
+        height: 5.859375cqw;
+        padding: 1.171875cqw 2.34375cqw;
+        background: #000;
+        overflow: hidden;
+      }
+      #apology-subtitle canvas {
+        height: 3.515625cqw;
+        max-width: none;
+        margin-inline: 0;
+      }
+      .prayer-hand {
+        position: absolute;
+        bottom: -7.5%;
+        width: 78%;
+        height: auto;
+        image-rendering: pixelated;
+        transform: translateY(var(--lift, 0%));
+        pointer-events: none;
+      }
+      #left-hand {
+        left: -5.1%;
+        clip-path: polygon(
+          70.2% 1.9%,
+          71.1% 1.9%,
+          71.5% 4%,
+          71.3% 18%,
+          70.3% 24.2%,
+          71.1% 28.5%,
+          71.1% 35%,
+          70.5% 45%,
+          69.2% 48%,
+          67.6% 51.5%,
+          65.7% 65.5%,
+          63.5% 80.5%,
+          59.9% 100%,
+          47.9% 100%,
+          49.6% 93%,
+          52.7% 80%,
+          57% 66.7%,
+          60.8% 55%,
+          63.6% 46.7%,
+          65.5% 34%,
+          65.6% 28%,
+          67.5% 20%,
+          68.5% 10%,
+          69.5% 5%
+        );
+      }
+      #right-hand {
+        left: 10.7%;
+        bottom: -3.4%;
+        clip-path: polygon(
+          50.3% 7.2%,
+          51.2% 7.2%,
+          52% 10.5%,
+          53.1% 20%,
+          55.6% 33.3%,
+          55.1% 39%,
+          55.7% 46%,
+          57.4% 55%,
+          61% 66.7%,
+          65.3% 80%,
+          70% 100%,
+          58.5% 100%,
+          56.1% 86%,
+          53.5% 66.7%,
+          51.4% 55%,
+          49.9% 50%,
+          49.9% 38%,
+          50.3% 33%,
+          49.9% 20%,
+          50.2% 14%
+        );
+      }
+    </style>
+  </head>
+  <body>
+    <div id="display-frame">
+      <main id="screen" tabindex="-1" aria-label="하늘을 비난하기">
+        <div id="scene">
+          <img id="sky" src="./scenes/scene_14/sky-1024x600-.png" alt="" />
+          <p id="song-banner" hidden>
+            <span class="sr-only"></span>
+            <span id="song-banner-label"
+              ><canvas aria-hidden="true"></canvas
+            ></span>
+            <span id="song-banner-number"
+              ><canvas aria-hidden="true"></canvas
+            ></span>
+            <span id="song-banner-title"
+              ><canvas aria-hidden="true"></canvas
+            ></span>
+            <span id="song-count">
+              <span id="song-coin" aria-hidden="true"></span>
+              <canvas aria-hidden="true"></canvas>
+            </span>
+          </p>
+          <img
+            id="hand"
+            src="./scenes/scene_14/point-finger-1024x600.png"
+            alt=""
+          />
+          <div id="shade" aria-hidden="true"></div>
+          <div id="portraits" aria-hidden="true">
+            <img src="./scenes/scene_14/doctor-01.png" alt="" />
+            <img src="./scenes/scene_14/doctor-02.png" alt="" />
+            <img src="./scenes/scene_14/doctor-03.png" alt="" />
+            <img src="./scenes/scene_14/doctor-04.png" alt="" />
+            <img src="./scenes/scene_14/doctor-05.png" alt="" />
+          </div>
+          <canvas
+            id="lyrics"
+            width="1024"
+            height="600"
+            aria-hidden="true"
+          ></canvas>
+          <section id="apology" aria-label="싹싹 빌기" hidden>
+            <img
+              class="prayer-hand"
+              id="left-hand"
+              src="./scenes/scene_14/left-hand-1024x600.png"
+              alt=""
+            />
+            <img
+              class="prayer-hand"
+              id="right-hand"
+              src="./scenes/scene_14/right-hand-1024x600.png"
+              alt=""
+            />
+            <p id="apology-heading" aria-label="싹싹 빌기">
+              <canvas aria-hidden="true"></canvas>
+            </p>
+            <p id="apology-subtitle"><canvas aria-hidden="true"></canvas></p>
+          </section>
+          <h1 id="title" aria-label="하늘을 비난하기" hidden>
+            <canvas aria-hidden="true"></canvas>
+          </h1>
+          <p
+            id="controls-guide"
+            aria-label="하, 오른쪽 손가락질하기. 상 빨리감기"
+            hidden
+          >
+            <canvas aria-hidden="true"></canvas>
+          </p>
+          <div id="song-timeline" hidden>
+            <input
+              id="song-position"
+              type="range"
+              min="0"
+              value="0"
+              step="any"
+              aria-label="노래 재생 위치"
+            />
+            <span id="song-time" aria-hidden="true"><canvas></canvas></span>
+          </div>
+          <p id="error" role="status" hidden>음원을 재생할 수 없습니다.</p>
+          <p id="status" class="sr-only" aria-live="polite"></p>
+          <audio
+            id="song"
+            src="./scenes/scene_14/plssky.mp3"
+            preload="auto"
+          ></audio>
+        </div>
+      </main>
+    </div>
+    <script src="./assets/main/display.js"></script>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script src="./assets/main/scene-session.js"></script>
+    <script>
+      "use strict";
+
+      (() => {
+        const rubbingSound = new Audio("./scenes/scene_14/rubbing_short.aac");
+        rubbingSound.preload = "auto";
+        rubbingSound.loop = true;
+        rubbingSound.volume = 0.5;
+        const song = document.getElementById("song");
+        song.volume = 0.45;
+        const canvas = document.getElementById("lyrics");
+        const context = canvas.getContext("2d");
+        const hand = document.getElementById("hand");
+        const scene = document.getElementById("scene");
+        const handKeys = new Set();
+        const portraits = document.getElementById("portraits");
+        const doctorFrames = Array.from(portraits.querySelectorAll("img"));
+        const title = document.getElementById("title");
+        const controlsGuide = document.getElementById("controls-guide");
+        const songBanner = document.getElementById("song-banner");
+        const timeline = document.getElementById("song-timeline");
+        const songPosition = document.getElementById("song-position");
+        const songTime = document.querySelector("#song-time canvas");
+        const error = document.getElementById("error");
+        const status = document.getElementById("status");
+        const apology = document.getElementById("apology");
+        const apologySubtitle = document.querySelector(
+          "#apology-subtitle canvas",
+        );
+        const songName = "리아 - 내 가슴에게 미안해";
+        const soundtrack = "(하늘이시여 O.S.T)";
+        const apologyHeading = document.getElementById("apology-heading");
+        const apologyTitleHold = 3;
+        const apologyControlsHold = 6;
+        const apologyDialogueStart = apologyTitleHold + apologyControlsHold;
+        const apologyControlsText = "←·↑ 왼손   ↓·→ 오른손";
+        const apologyCaptions = [
+          [apologyDialogueStart, "죄송합니다."],
+          [apologyDialogueStart + 5, "제가 기도했는데 왜 안 받아주시는지. . ."],
+          [apologyDialogueStart + 13, "비난 죄송합니다. . ."],
+        ];
+        const apologyHands = [
+          {
+            element: document.getElementById("left-hand"),
+            side: "left",
+            up: "ArrowUp",
+            down: "ArrowLeft",
+            position: 0,
+            lift: 0,
+          },
+          {
+            element: document.getElementById("right-hand"),
+            side: "right",
+            up: "ArrowRight",
+            down: "ArrowDown",
+            position: 0,
+            lift: 0,
+          },
+        ];
+        const bitmap = window.midgeBitmapText;
+        const textRasterScale = 3;
+        const textFont = `${18 * textRasterScale}px "Midge Gulim", Gulim, "굴림", sans-serif`;
+        let fontReady = false;
+        const textRenderer = {
+          draw(canvas, value) {
+            const text = value.normalize("NFC").replace(/\s*\n\s*/g, " ");
+            const brush = canvas.getContext("2d");
+            brush.font = textFont;
+            const width =
+              Math.ceil(brush.measureText(text).width) + 2 * textRasterScale;
+            canvas.width = Math.max(1, width);
+            canvas.height = 18 * textRasterScale;
+            brush.font = textFont;
+            brush.fillStyle = "#fff";
+            brush.textAlign = "left";
+            brush.textBaseline = "middle";
+            brush.fillText(text, textRasterScale, canvas.height / 2);
+          },
+        };
+        const standalone = window.parent === window;
+        const parentOrigin =
+          location.protocol === "file:" ? "null" : location.origin;
+        const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+        const titleHold = 1.8;
+        const guideHold = 4;
+        const controlsGuideText = "↓ → 손가락질하기  ↑ 빨리감기";
+        const lineHeight = 76;
+        const scrollDuration = 0.46;
+        const countdownLead = 3;
+        const lyricScale = 2.65 / textRasterScale;
+        const lyricMargin =
+          (parseFloat(
+            getComputedStyle(scene).getPropertyValue("--karaoke-gutter"),
+          ) *
+            canvas.width) /
+          100;
+        const lyricOutline = 3 * textRasterScale;
+        const lyricBold = false; // true면 굵게, false면 기본 굵기
+        const lyricInset = lyricOutline + (lyricBold ? 0 : textRasterScale);
+        const portraitPeriod = 5.4;
+        const portraitFade = 1.2;
+        const portraitGap = 0.35;
+        const handSpeed = 48;
+        const handLimit = 20;
+        const playReach = 42;
+        const fastForwardStep = 5;
+        const wheelFastForwardSpeed = 5;
+        const prayerSpeed = 3;
+        const prayerTarget = 6;
+        const prayerStroke = 5;
+        const prayerStartTime = apologyCaptions.at(-1)[0] + 6;
+        const wheelTimeout = 160;
+
+        // Start/end cues are measured from the beginning of plssky.aac.
+        const cues = [
+          [20.2, 23.66, "결국 올려다 본"],
+          [23.66, 30.04, "젖어있는 하늘"],
+          [31.78, 36.18, "눈물 닦을 것은"],
+          [36.18, 42.16, "차가운 내 손등"],
+          [46.8, 49.6, "이젠 편해졌어"],
+          [49.6, 55.7, "미워할 수 있으니"],
+          [55.7, 60.92, "결국 혼자인 걸"],
+          [61.78, 69.48, "이젠 알게 됐어"],
+          [70.9, 75.58, "미안 미안"],
+          [76.86, 81.48, "내 가슴아 좀 아플거야"],
+          [84.22, 88.02, "잠시 뿐일거야"],
+          [88.02, 93.68, "조금 울고나면 괜찮을거야"],
+          [93.68, 100.66, "어떡해 싫어 싫어"],
+          [100.66, 105.66, "널 미워해야 하는 거잖아"],
+          [110.3, 113.1, "아파 아파"],
+          [113.1, 117.62, "나 아파한 시간 만큼만"],
+          [117.62, 122.28, "널 죽도록 미워할께"],
+        ];
+
+        function tint(glyphs, color) {
+          const image = document.createElement("canvas");
+          image.width = glyphs.width;
+          image.height = glyphs.height;
+          const brush = image.getContext("2d");
+          brush.drawImage(glyphs, 0, 0);
+          brush.globalCompositeOperation = "source-in";
+          brush.fillStyle = color;
+          brush.fillRect(0, 0, image.width, image.height);
+          return image;
+        }
+
+        function renderLine(text) {
+          const glyphs = document.createElement("canvas");
+          textRenderer.draw(glyphs, text);
+          const bold = document.createElement("canvas");
+          bold.width = glyphs.width + 2 * textRasterScale;
+          bold.height = glyphs.height + 2 * textRasterScale;
+          const ink = bold.getContext("2d");
+          for (const y of [0, 1, 2]) {
+            for (const x of [0, 1, 2])
+              ink.drawImage(glyphs, x * textRasterScale, y * textRasterScale);
+          }
+
+          const outline = tint(bold, "#071630");
+          const base = document.createElement("canvas");
+          base.width = bold.width + lyricOutline * 2;
+          base.height = bold.height + lyricOutline * 2;
+          const brush = base.getContext("2d");
+          for (let y = -lyricOutline; y <= lyricOutline; y++) {
+            for (let x = -lyricOutline; x <= lyricOutline; x++) {
+              if (x * x + y * y <= lyricOutline ** 2)
+                brush.drawImage(outline, x + lyricOutline, y + lyricOutline);
+            }
+          }
+          const fill = lyricBold ? bold : glyphs;
+          brush.drawImage(fill, lyricInset, lyricInset);
+          return { base, highlight: tint(fill, "#ffe377") };
+        }
+
+        const lyrics = [];
+        const countdownDigits = [];
+        let running = standalone;
+        let introTime = 0;
+        let lastFrame;
+        let frameId = null;
+        let lastLyric = -1;
+        let lastDoctor = -1;
+        let hasIntro = true;
+        let wantsPlayback = false;
+        let awaitingGesture = false;
+        let playRequest = false;
+        let handAngle = 0;
+        let apologyTime = 0;
+        let apologyCaptionIndex = -2;
+        let apologyVisibleText = null;
+        let prayerCount = 0;
+        let rubExtreme;
+        let rubDirection = 0;
+        let rubReturning = false;
+        let phase = "song";
+        let wheelInput;
+        let lastWheelTime = -Infinity;
+
+        function drawApologySubtitle() {
+          apologyHeading.hidden = apologyTime >= apologyTitleHold;
+          if (apologyTime < apologyTitleHold) {
+            apologySubtitle.parentElement.hidden = true;
+            status.textContent = "싹싹 빌기";
+            return;
+          }
+          const index = apologyCaptions.findLastIndex(
+            ([start]) => start <= apologyTime,
+          );
+          const text =
+            index < 0 ? apologyControlsText : apologyCaptions[index][1];
+          const letters = Array.from(text);
+          const visibleCount =
+            index < 0
+              ? letters.length
+              : Math.floor(
+                  ((apologyTime - apologyCaptions[index][0]) * 1000) /
+                    bitmap.characterDelayMs,
+                );
+          const visible = letters.slice(0, visibleCount).join("");
+          const changedCaption = index !== apologyCaptionIndex;
+          if (!changedCaption && visible === apologyVisibleText) return;
+          apologyCaptionIndex = index;
+          apologyVisibleText = visible;
+          if (changedCaption) {
+            apologySubtitle.parentElement.hidden = false;
+            apologySubtitle.parentElement.setAttribute("aria-label", text);
+          }
+          bitmap.draw(apologySubtitle, visible);
+          if (visibleCount >= letters.length) status.textContent = text;
+        }
+
+        function movePrayerHands(time, dt) {
+          let moving = false;
+          for (const prayerHand of apologyHands) {
+            const { element, side, up, down, position } = prayerHand;
+            const keyboard =
+              Number(handKeys.has(up)) - Number(handKeys.has(down));
+            const wheel =
+              time - lastWheelTime <= wheelTimeout ? wheelInput[side] : 0;
+            const direction = keyboard || wheel;
+            if (!direction) continue;
+            prayerHand.position = Math.max(
+              -1,
+              Math.min(1, position + direction * prayerSpeed * dt),
+            );
+            moving ||= prayerHand.position !== position;
+            const travel = prayerHand.position > 0 ? 4 : 8;
+            prayerHand.lift = -prayerHand.position * travel;
+            element.style.setProperty("--lift", `${prayerHand.lift}%`);
+          }
+          if (moving) {
+            if (rubbingSound.paused) rubbingSound.play().catch(() => {});
+          } else rubbingSound.pause();
+        }
+
+        function countPrayerRub() {
+          const [left, right] = apologyHands;
+          const relative = right.lift - left.lift;
+          if (rubExtreme === undefined) {
+            rubExtreme = relative;
+            apologySubtitle.parentElement.hidden = true;
+            return;
+          }
+          const delta = relative - rubExtreme;
+          if (!rubDirection) {
+            if (Math.abs(delta) < prayerStroke) return;
+            rubDirection = Math.sign(delta);
+            rubReturning = true;
+            rubExtreme = relative;
+            return;
+          }
+
+          const stroke = delta * rubDirection * (rubReturning ? -1 : 1);
+          if (stroke <= 0) {
+            rubExtreme = relative;
+            return;
+          }
+          if (stroke < prayerStroke) return;
+          rubExtreme = relative;
+          rubReturning = !rubReturning;
+          if (rubReturning) return;
+          prayerCount++;
+          if (prayerCount === prayerTarget) {
+            phase = "complete";
+            clearHandInput();
+            window.midgeScene.complete(800);
+          }
+        }
+
+        function clearHandInput() {
+          rubbingSound.pause();
+          handKeys.clear();
+          lastWheelTime = -Infinity;
+        }
+
+        function startApology() {
+          phase = "apology";
+          hasIntro = false;
+          hand.hidden =
+            portraits.hidden =
+            canvas.hidden =
+            title.hidden =
+            timeline.hidden =
+              true;
+          songBanner.hidden = true;
+          clearHandInput();
+          lastFrame = undefined;
+          apology.hidden = false;
+          drawApologySubtitle();
+          scheduleFrame();
+        }
+
+        function formatTime(time) {
+          const seconds = Math.floor(time);
+          return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+        }
+
+        function syncTimeline() {
+          if (timeline.hidden) return;
+          songPosition.value = song.currentTime;
+          songPosition.style.setProperty(
+            "--song-progress",
+            `${(song.currentTime / song.duration) * 100}%`,
+          );
+          const time = `${formatTime(song.currentTime)} / ${formatTime(song.duration)}`;
+          if (songPosition.getAttribute("aria-valuetext") === time) return;
+          textRenderer.draw(songTime, time);
+          songPosition.setAttribute("aria-valuetext", time);
+        }
+
+        function drawPortrait(time) {
+          const turn = Math.floor(time / portraitPeriod);
+          const index = turn % doctorFrames.length;
+          if (index !== lastDoctor) {
+            if (lastDoctor >= 0) doctorFrames[lastDoctor].style.opacity = "0";
+            lastDoctor = index;
+          }
+          const elapsed = time - turn * portraitPeriod;
+          const fade = Math.max(
+            0,
+            Math.min(
+              1,
+              elapsed / portraitFade,
+              (portraitPeriod - portraitGap - elapsed) / portraitFade,
+            ),
+          );
+          const opacity = reducedMotion.matches
+            ? Number(fade > 0.5)
+            : fade * fade * (3 - 2 * fade);
+          doctorFrames[index].style.opacity = String(opacity);
+        }
+
+        function draw(time) {
+          if (!fontReady) return;
+          drawPortrait(time);
+          const index = lyrics.findLastIndex(({ start }) => start <= time);
+          if (index !== lastLyric) {
+            lastLyric = index;
+            status.textContent = index >= 0 ? lyrics[index].text : "";
+          }
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          if (index < 0 && timeline.hidden) return;
+
+          const currentRow = Math.max(0, index);
+          const baselineY = 384;
+          const availableWidth = canvas.width - lyricMargin * 2;
+          const progress =
+            index <= 0 || reducedMotion.matches
+              ? 1
+              : Math.min(1, (time - lyrics[index].start) / scrollDuration);
+          const offset = lineHeight * (1 - progress) ** 3;
+
+          const countdown = Math.ceil(lyrics[0].start - countdownLead - time);
+          if (countdown >= 1 && countdown <= countdownDigits.length) {
+            const digit = countdownDigits[countdown - 1];
+            context.drawImage(
+              digit,
+              lyricMargin,
+              327,
+              (digit.width * 1.85) / textRasterScale,
+              (digit.height * 1.85) / textRasterScale,
+            );
+          }
+
+          context.save();
+          context.beginPath();
+          context.rect(0, 226, canvas.width, 340);
+          context.clip();
+          const nextRow = Math.min(currentRow + 1, lyrics.length - 1);
+          for (let i = currentRow; i <= nextRow; i++) {
+            const { start, end, base, highlight } = lyrics[i];
+            const row = i - currentRow;
+            const scale = Math.min(lyricScale, availableWidth / base.width);
+            const width = base.width * scale;
+            const height = base.height * scale;
+            const x =
+              i % 2 === 0
+                ? lyricMargin
+                : Math.round(canvas.width - lyricMargin - width);
+            const y = Math.round(baselineY + row * lineHeight + offset);
+            context.drawImage(base, x, y, width, height);
+            if (i !== index) continue;
+
+            const fraction = Math.min(
+              1,
+              Math.max(0, (time - start) / (end - start)),
+            );
+            const highlightWidth = highlight.width * scale;
+            const edge = lyricInset * scale;
+            context.save();
+            context.beginPath();
+            context.rect(
+              x + edge,
+              y + edge,
+              highlightWidth * fraction,
+              highlight.height * scale,
+            );
+            context.clip();
+            context.drawImage(
+              highlight,
+              x + edge,
+              y + edge,
+              highlightWidth,
+              highlight.height * scale,
+            );
+            context.restore();
+          }
+          context.restore();
+        }
+
+        function scheduleFrame() {
+          if (
+            fontReady &&
+            frameId === null &&
+            running &&
+            !document.hidden &&
+            phase !== "complete"
+          )
+            frameId = requestAnimationFrame(frame);
+        }
+
+        function requestPlayback() {
+          if (
+            !fontReady ||
+            !running ||
+            document.hidden ||
+            !wantsPlayback ||
+            hasIntro ||
+            awaitingGesture ||
+            song.ended ||
+            song.error ||
+            playRequest ||
+            !song.paused
+          )
+            return;
+          playRequest = true;
+          song
+            .play()
+            .catch((reason) => {
+              if (reason.name === "AbortError") return;
+              awaitingGesture = true;
+              if (reason.name === "NotAllowedError")
+                status.textContent =
+                  "화면을 누르거나 키를 누르면 노래가 시작됩니다.";
+              else error.hidden = false;
+            })
+            .finally(() => {
+              playRequest = false;
+            });
+        }
+
+        function movePointingHand(time, dt) {
+          const keyboard =
+            Number(handKeys.has("ArrowRight")) -
+            Number(handKeys.has("ArrowDown"));
+          const wheel =
+            time - lastWheelTime <= wheelTimeout ? wheelInput.right : 0;
+          const direction = keyboard || wheel;
+          const angle = Math.max(
+            -handLimit,
+            Math.min(handLimit, handAngle + direction * handSpeed * dt),
+          );
+          if (angle !== handAngle) {
+            handAngle = angle;
+            hand.style.transform = `rotate(${handAngle}deg)`;
+          }
+        }
+
+        function fastForwardWithWheel(time, dt) {
+          if (
+            timeline.hidden ||
+            !Number.isFinite(song.duration) ||
+            time - lastWheelTime > wheelTimeout
+          )
+            return;
+          const direction = wheelInput.left;
+          if (direction <= 0.23) return;
+          song.currentTime = Math.min(
+            song.duration,
+            song.currentTime + direction * wheelFastForwardSpeed * dt,
+          );
+        }
+
+        function frame(time) {
+          frameId = null;
+          if (!running || document.hidden) {
+            lastFrame = undefined;
+            return;
+          }
+          const dt =
+            lastFrame === undefined ? 0 : Math.min(50, time - lastFrame) / 1000;
+          lastFrame = time;
+          if (phase === "apology") {
+            apologyTime += dt;
+            drawApologySubtitle();
+            if (apologyTime >= apologyDialogueStart) movePrayerHands(time, dt);
+            if (apologyTime >= prayerStartTime) countPrayerRub();
+            scheduleFrame();
+            return;
+          }
+          if (hasIntro) {
+            introTime += dt;
+            if (introTime >= titleHold) {
+              title.hidden = true;
+              controlsGuide.hidden = false;
+            }
+            if (introTime >= titleHold + guideHold) {
+              hasIntro = false;
+              controlsGuide.hidden = true;
+              clearHandInput();
+              wantsPlayback = true;
+              requestPlayback();
+            }
+          }
+          if (!hasIntro) {
+            movePointingHand(time, dt);
+            fastForwardWithWheel(time, dt);
+          }
+          if (!song.paused) draw(song.currentTime);
+          scheduleFrame();
+        }
+
+        function startFromGesture() {
+          if (
+            !running ||
+            document.hidden ||
+            hasIntro ||
+            phase !== "song" ||
+            song.ended
+          )
+            return;
+          wantsPlayback = true;
+          awaitingGesture = false;
+          requestPlayback();
+        }
+
+        function refreshPlayback() {
+          if (!running || document.hidden) {
+            song.pause();
+            clearHandInput();
+            lastFrame = undefined;
+          } else {
+            scheduleFrame();
+            requestPlayback();
+          }
+        }
+
+        window.addEventListener("pointerdown", () => {
+          if (awaitingGesture) startFromGesture();
+        });
+        songPosition.addEventListener("input", () => {
+          if (
+            running &&
+            !timeline.hidden &&
+            Number.isFinite(songPosition.valueAsNumber)
+          ) {
+            song.currentTime = Math.max(
+              song.currentTime,
+              Math.min(song.duration, songPosition.valueAsNumber),
+            );
+            syncTimeline();
+          }
+        });
+        window.addEventListener("keydown", (event) => {
+          if (
+            !running ||
+            document.hidden ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey
+          )
+            return;
+          if (hasIntro) {
+            if (event.key.startsWith("Arrow") || event.key === " ")
+              event.preventDefault();
+            return;
+          }
+          if (awaitingGesture) startFromGesture();
+          if (phase !== "song") {
+            if (
+              apologyHands.some(
+                ({ up, down }) => event.key === up || event.key === down,
+              )
+            ) {
+              event.preventDefault();
+              if (phase === "apology") handKeys.add(event.key);
+            }
+            return;
+          }
+          if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+            event.preventDefault();
+            handKeys.add(event.key);
+            return;
+          }
+          if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            return;
+          }
+          if (!timeline.hidden && event.key === "ArrowUp") {
+            event.preventDefault();
+            if (!event.repeat) {
+              song.currentTime = Math.min(
+                song.duration,
+                song.currentTime + fastForwardStep,
+              );
+            }
+            return;
+          }
+          if (event.repeat || event.key !== " ") return;
+          event.preventDefault();
+          if (song.paused) startFromGesture();
+          else {
+            wantsPlayback = false;
+            song.pause();
+          }
+        });
+        window.addEventListener("keyup", (event) => handKeys.delete(event.key));
+        window.addEventListener("blur", clearHandInput);
+        song.addEventListener("playing", () => {
+          status.textContent = `${songName} 재생 중`;
+          songBanner.hidden = false;
+          if (Number.isFinite(song.duration) && song.duration > 0) {
+            songPosition.max = song.duration;
+            timeline.hidden = false;
+            syncTimeline();
+          }
+          lastFrame = undefined;
+          scheduleFrame();
+        });
+        song.addEventListener("pause", clearHandInput);
+        song.addEventListener("ended", startApology);
+        for (const event of ["timeupdate", "seeked", "pause"]) {
+          song.addEventListener(event, () => {
+            if (phase === "song") {
+              syncTimeline();
+              draw(song.currentTime);
+            }
+          });
+        }
+        function showPlaybackError() {
+          controlsGuide.hidden = title.hidden = timeline.hidden = true;
+          songBanner.hidden = true;
+          hasIntro = false;
+          error.hidden = false;
+        }
+        song.addEventListener("error", showPlaybackError);
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) rubbingSound.pause();
+          refreshPlayback();
+        });
+        window.addEventListener("message", (event) => {
+          if (
+            standalone ||
+            event.source !== window.parent ||
+            event.origin !== parentOrigin
+          )
+            return;
+          if (event.data?.type === "midge-mini-state") {
+            running = event.data.running === true;
+            if (!running) rubbingSound.pause();
+            refreshPlayback();
+          } else if (
+            event.data?.type === "midge-wheel-input" &&
+            phase !== "complete" &&
+            running &&
+            !document.hidden &&
+            !hasIntro
+          ) {
+            const { left, right } = event.data;
+            if (!Number.isFinite(left) || !Number.isFinite(right)) return;
+            wheelInput = {
+              left: Math.max(-1, Math.min(1, left)),
+              right: Math.max(-1, Math.min(1, right)),
+            };
+            lastWheelTime = performance.now();
+          }
+        });
+
+        document.fonts
+          .load(textFont, "하늘을 비난하기")
+          .then(() => {
+            lyrics.push(
+              ...cues.map(([start, end, text]) => ({
+                start,
+                end,
+                text,
+                ...renderLine(text),
+              })),
+            );
+            countdownDigits.push(
+              ...["1", "2", "3"].map((digit) => renderLine(digit).base),
+            );
+            bitmap.draw(title.querySelector("canvas"), "하늘을 비난하기");
+            bitmap.draw(
+              controlsGuide.querySelector("canvas"),
+              controlsGuideText,
+            );
+            const bannerParts = [
+              "현재곡",
+              "45400",
+              `${songName} ${soundtrack}`,
+              "001곡",
+            ];
+            songBanner.querySelector(".sr-only").textContent =
+              bannerParts.join(" ");
+            songBanner
+              .querySelectorAll("canvas")
+              .forEach((part, i) => textRenderer.draw(part, bannerParts[i]));
+            bitmap.draw(apologyHeading.querySelector("canvas"), "싹싹 빌기");
+            context.imageSmoothingEnabled = true;
+            fontReady = true;
+            title.hidden = false;
+            if (song.error) showPlaybackError();
+            scheduleFrame();
+          })
+          .catch(() => {
+            status.textContent = "굴림 글꼴을 불러오지 못했습니다.";
+            error.hidden = false;
+          });
+      })();
+    </script>
+  </body>
+</html>

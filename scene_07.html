@@ -59,6 +59,12 @@
         padding: 1cqw 2.25cqw;
         background: #142816;
       }
+      #caption.controls {
+        left: 4.6875%;
+        right: 4.6875%;
+        transform: none;
+        background: #2d5228; /* RGB(45,82,40), sampled from scene_07_dice.png */
+      }
       #caption.hospital {
         left: 4.6875%;
         width: 63%;
@@ -76,16 +82,13 @@
         background: #fff;
       }
       #caption canvas,
-      #throw canvas {
+      #throw canvas, #lift canvas {
         display: block;
         width: auto;
         image-rendering: pixelated;
       }
       #caption canvas {
-        height: 3.4cqw;
-      }
-      #caption.hospital canvas {
-        height: 2.25cqw;
+        height: 3.515625cqw;
       }
       #caption.hospital #caption-title canvas {
         height: 2.75cqw;
@@ -94,7 +97,7 @@
         display: grid;
         gap: 0.3cqw;
       }
-      #throw {
+      #throw, #lift {
         position: absolute;
         right: 5%;
         bottom: 5%;
@@ -104,13 +107,15 @@
         cursor: pointer;
         touch-action: none;
       }
-      #throw canvas {
+      #throw canvas, #lift canvas {
         height: 3.4cqw;
       }
-      #throw:focus-visible {
+      #throw:focus-visible, #lift:focus-visible {
         outline: 2px solid #274a25;
         outline-offset: 3px;
       }
+      #lift { right: 12%; }
+      #throw:disabled { opacity: .4; cursor: default; }
       #dice-view {
         --die: 14.5cqw;
         --half: calc(var(--die) / 2);
@@ -224,34 +229,63 @@
         <div id="caption-title" aria-hidden="true" hidden></div>
         <div id="caption-lines" aria-hidden="true"></div>
       </section>
+      <button id="lift" type="button" aria-label="주사위 들어 올리기" hidden><canvas aria-hidden="true"></canvas></button>
       <button
         id="throw"
         type="button"
-        aria-label="누르고 떼어 주사위 던지기"
+        aria-label="주사위 놓기"
         hidden
       >
         <canvas aria-hidden="true"></canvas>
       </button>
       <p id="controls" class="sr-only">
-        오른쪽 방향키나 화면 오른쪽 버튼을 누르면 주사위가 올라갑니다. 놓으면
-        주사위가 떨어집니다. 연결된 컨트롤러에서는 오른쪽 휠을 오른쪽으로 돌렸다
+        위 방향키나 화면의 위 화살표 버튼을 누르고 있으면 주사위가 올라갑니다.
+        손을 떼면 높이를 유지합니다. 오른쪽 방향키나 오른쪽 화살표 버튼을 누르면 놓습니다. 연결된 컨트롤러에서는 오른쪽 휠을 오른쪽으로 돌렸다
         멈추면 던집니다.
       </p>
       <p id="status" class="sr-only" role="status"></p>
       <p id="loading">장면을 불러오는 중…</p>
     </main>
+    <audio id="scene-music" src="./scenes/scene_07/bg.wav" preload="auto" loop></audio>
+    <audio id="dice-sound" src="./scenes/scene_07/dice-rolling.wav" preload="auto" loop></audio>
+    <audio id="result-sound" src="./scenes/scene_07/kukung_shock.wav" preload="auto"></audio>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
     <script src="./assets/main/scene-session.js"></script>
     <script>
       "use strict";
 
+      const sceneMusic = document.getElementById("scene-music");
+      const diceSound = document.getElementById("dice-sound");
+      const resultSound = document.getElementById("result-sound");
+      sceneMusic.volume = 0.45;
+      diceSound.volume = resultSound.volume = 0.5;
+
+      function playCue(sound) {
+        sound.currentTime = 0;
+        sound.play().catch(() => {});
+      }
+
+      function syncAudio() {
+        if (document.hidden) {
+          sceneMusic.pause();
+          diceSound.pause();
+          resultSound.pause();
+        } else {
+          if (sceneMusic.paused) sceneMusic.play().catch(() => {});
+          if (phase === "rolling" && diceSound.paused) diceSound.play().catch(() => {});
+        }
+      }
+      window.addEventListener("keydown", syncAudio);
+      window.addEventListener("pointerdown", syncAudio);
+
+
       const hospitals = [
         {
           name: "동네의 화타",
           text: "이사 오기 전부터 다니던 병원. 대상포진도, 통풍도, 어지럼증도 여기서 치료했다. 왼쪽 어깨도 이곳에서 나았다.",
           portrait: {
-            file: "scene_07_1-doctor.png",
+            file: "./scenes/scene_07/scene_07_1-doctor.png",
             height: 64,
             alt: "동네의 화타를 나타내는 인물",
           },
@@ -268,7 +302,7 @@
           name: "국가대표도 다니는 곳",
           text: "유명 운동선수들의 재활을 돕는 곳. 운동선수도 치료하는 곳이라면 나도 나을 수 있지 않을까?",
           portrait: {
-            file: "scene_07_4-1-athelet.png",
+            file: "./scenes/scene_07/scene_07_4-1-athelet.png",
             height: 66,
             alt: "팔과 다리를 뻗고 있는 운동선수",
           },
@@ -281,7 +315,7 @@
           name: "추천받은 병원",
           text: "다른 재활 선생님이 추천해 준 곳. 운동재활과 도수치료를 함께 받을 수 있고, 새로운 시술도 가능하다고 한다.",
           portrait: {
-            file: "scene_07_6-doctors.png",
+            file: "./scenes/scene_07/scene_07_6-doctors.png",
             height: 44,
             alt: "추천받은 병원의 의료진 단체 사진",
           },
@@ -299,9 +333,10 @@
       const cube = document.getElementById("cube");
       const shadow = document.getElementById("shadow");
       const throwButton = document.getElementById("throw");
+      const liftButton = document.getElementById("lift");
       const status = document.getElementById("status");
       const loading = document.getElementById("loading");
-      const drawText = window.mayflyBitmapText.draw;
+      const drawText = window.midgeBitmapText.draw;
       const svgNamespace = "http://www.w3.org/2000/svg";
       const liftStartY = 302;
       const restY = 360;
@@ -360,6 +395,8 @@
       let phaseStarted = 0;
       let lastTime;
       let liftSource;
+      let holdingUp = false;
+      let holdingLiftButton = false;
       let charge = 0;
       let rightWheelSpeed = 0;
       let lastRightTurn = -Infinity;
@@ -488,6 +525,7 @@
 
       function showCaption(text, hospital) {
         caption.hidden = !text;
+        caption.classList.toggle("controls", phase === "controls");
         if (!text) return;
         caption.classList.toggle("hospital", Boolean(hospital));
         captionTitle.hidden = !hospital;
@@ -497,7 +535,7 @@
             textCanvas(`${result} ${hospital.name}`),
           );
         }
-        const rows = wrap(text, 24);
+        const rows = wrap(text, hospital ? 16 : 24);
         function showRow(index) {
           captionLines.replaceChildren(textCanvas(rows[index]));
         }
@@ -518,11 +556,18 @@
       }
 
       function showDice(now) {
-        changePhase("dice", now);
+        changePhase("controls", now);
         context.drawImage(assets.dice, 0, 0);
-        showCaption("");
-        throwButton.hidden = false;
-        status.textContent = "주사위 던지기";
+        throwButton.hidden = liftButton.hidden = true;
+        showCaption("↑ 들어 올리기   → 놓기");
+        setTimeout(() => {
+          if (phase !== "controls") return;
+          changePhase("dice", performance.now());
+          showCaption("");
+          throwButton.hidden = liftButton.hidden = false;
+          throwButton.disabled = true;
+          status.textContent = "↑ 들어 올리기 · → 놓기";
+        }, 4000);
       }
 
       function paintDie() {
@@ -537,6 +582,7 @@
         if (phase !== "dice") return;
         liftSource = source;
         charge = 0;
+        throwButton.disabled = false;
         changePhase("lifting", now);
         context.drawImage(assets.rollingBackground, 0, 0);
         diceView.hidden = shadow.hidden = false;
@@ -557,8 +603,10 @@
           duration: 900 + charge * 430,
           bounce: reducedMotion ? 0 : 12 + charge * 18,
         };
-        throwButton.hidden = true;
+        throwButton.hidden = liftButton.hidden = true;
+        holdingUp = holdingLiftButton = false;
         changePhase("rolling", now);
+        playCue(diceSound);
       }
 
       function updateRoll(now) {
@@ -580,6 +628,9 @@
 
         if (progress === 1) {
           changePhase("result", now);
+          diceSound.pause();
+          diceSound.currentTime = 0;
+          playCue(resultSound);
           const particle = [2, 4, 5].includes(result) ? "가" : "이";
           showCaption(`${result}${particle} 나왔어.`);
         }
@@ -605,7 +656,7 @@
         portrait.hidden = true;
         context.drawImage(assets.isee, 0, 0);
         showCaption("오늘은 여기를 가보자!");
-        window.mayflyScene.complete(2000);
+        window.midgeScene.complete(2000);
       }
 
       function tick(now) {
@@ -624,7 +675,8 @@
         } else if (phase === "lifting") {
           if (liftSource === "wheel" && !wheelTurning) {
             releaseDie(now);
-          } else {
+          } else if (liftSource === "wheel" || (liftSource === "key" && holdingUp) ||
+                     (liftSource === "button" && holdingLiftButton)) {
             charge = Math.min(
               1,
               charge +
@@ -649,49 +701,57 @@
       }
 
       window.addEventListener("keydown", (event) => {
-        if (
-          event.key !== "ArrowRight" ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.altKey
-        )
-          return;
+        if (!["ArrowUp", "ArrowRight"].includes(event.key) ||
+            event.metaKey || event.ctrlKey || event.altKey) return;
         event.preventDefault();
-        if (!event.repeat) beginLift("key", performance.now());
+        if (event.repeat) return;
+        if (event.key === "ArrowUp") {
+          if (phase !== "dice" && phase !== "lifting") return;
+          holdingUp = true;
+          if (phase === "dice") beginLift("key", performance.now());
+          else liftSource = "key";
+        } else {
+          releaseDie(performance.now());
+        }
       });
       window.addEventListener("keyup", (event) => {
-        if (event.key === "ArrowRight" && liftSource === "key")
-          releaseDie(performance.now());
+        if (event.key === "ArrowUp") holdingUp = false;
       });
       window.addEventListener("blur", () => {
-        if (liftSource === "key") releaseDie(performance.now());
+        holdingUp = holdingLiftButton = false;
       });
-      throwButton.addEventListener("pointerdown", (event) => {
-        if (!event.isPrimary || event.button !== 0 || phase !== "dice") return;
+      document.addEventListener("visibilitychange", () => {
+        syncAudio();
+        holdingUp = holdingLiftButton = false;
+        lastTime = undefined;
+      });
+      liftButton.addEventListener("pointerdown", (event) => {
+        if (!event.isPrimary || event.button !== 0 ||
+            (phase !== "dice" && phase !== "lifting")) return;
         event.preventDefault();
-        throwButton.setPointerCapture(event.pointerId);
-        beginLift("button", performance.now());
+        liftButton.setPointerCapture(event.pointerId);
+        holdingLiftButton = true;
+        if (phase === "dice") beginLift("button", performance.now());
+        else liftSource = "button";
       });
-      for (const eventName of [
-        "pointerup",
-        "pointercancel",
-        "lostpointercapture",
-      ]) {
-        throwButton.addEventListener(eventName, () => {
-          if (liftSource === "button") releaseDie(performance.now());
-        });
+      for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        liftButton.addEventListener(eventName, () => { holdingLiftButton = false; });
       }
-      throwButton.addEventListener("click", (event) => {
-        if (event.detail !== 0 || phase !== "dice") return;
-        const now = performance.now();
-        beginLift("button", now);
-        releaseDie(now);
+      liftButton.addEventListener("click", (event) => {
+        if (event.detail !== 0 || (phase !== "dice" && phase !== "lifting")) return;
+        if (phase === "dice") beginLift("button", performance.now());
+        charge = Math.min(1, charge + .25);
+        die.y = liftStartY - maxLift * charge;
+        die.xAngle = -25 + 105 * charge;
+        die.yAngle = 32 + 100 * charge;
+        paintDie();
       });
+      throwButton.addEventListener("click", () => releaseDie(performance.now()));
       window.addEventListener("message", (event) => {
         if (
           window.parent === window ||
           event.source !== window.parent ||
-          event.data?.type !== "mayfly-wheel-input"
+          event.data?.type !== "midge-wheel-input"
         )
           return;
         if (!Number.isFinite(event.data.right)) return;
@@ -701,17 +761,17 @@
 
       async function loadImage(file) {
         const image = new Image();
-        image.src = "./assets/images/scene_07/" + file;
+        image.src = file;
         await image.decode();
         return image;
       }
 
       Promise.all([
-        loadImage("scene_07_consider.png"),
-        loadImage("scene_07_dice.png"),
-        loadImage("scene_07_isee.png"),
+        loadImage("./scenes/scene_07/scene_07_consider.png"),
+        loadImage("./scenes/scene_07/scene_07_dice.png"),
+        loadImage("./scenes/scene_07/scene_07_isee.png"),
         Promise.all(
-          hospitals.map((_, index) => loadImage(`scene_07_${index + 1}.png`)),
+          hospitals.map((_, index) => loadImage(`./scenes/scene_07/scene_07_${index + 1}.png`)),
         ),
         Promise.all(
           hospitals.map((hospital) =>
@@ -736,6 +796,7 @@
           };
           context.imageSmoothingEnabled = false;
           loading.hidden = true;
+          syncAudio();
           const previewHospital = Number(new URLSearchParams(location.search).get("hospital"));
           if (Number.isInteger(previewHospital) && previewHospital >= 1 &&
               previewHospital <= hospitals.length) {
@@ -744,6 +805,7 @@
             return;
           }
           drawText(throwButton.querySelector("canvas"), "→");
+          drawText(liftButton.querySelector("canvas"), "↑");
           context.drawImage(consider, 0, 0);
           showCaption("어느 병원에 갈까?");
           changePhase("consider", performance.now());

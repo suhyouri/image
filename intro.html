@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>이 미지 This Midge</title>
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <style>
       body {
         margin: 0;
@@ -13,7 +18,11 @@
 
       main {
         --pixel: min(0.0915vw, 0.156dvh);
-        position: relative;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        row-gap: 19vh;
+        row-gap: 19dvh;
         min-height: 100vh;
         min-height: 100dvh;
       }
@@ -21,35 +30,27 @@
       h1,
       .midge,
       .instructions {
-        position: absolute;
         margin: 0;
-      }
-
-      h1,
-      .instructions {
-        left: 50%;
-        transform: translateX(-50%);
       }
 
       h1 {
         --title-ko-size: 50;
         --title-en-size: 50;
-        top: 15%;
         display: grid;
         justify-items: center;
       }
 
       .midge {
-        --midge-x: 50%;
-        --midge-y: 40.4%;
-        top: var(--midge-y);
-        left: var(--midge-x);
-        width: calc(36 * var(--pixel));
-        transform: translateX(-50%);
+        width: 64px;
+        height: 64px;
+      }
+
+      .midge canvas {
+        width: 100%;
+        height: 100%;
       }
 
       .instructions {
-        top: 66.5%;
         display: grid;
         justify-items: center;
         gap: calc(14 * var(--pixel));
@@ -92,21 +93,13 @@
   <body>
     <main>
       <h1>
-        <span class="sr-only">이 미지 This Midge </span>
+        <span class="sr-only">이 미지 this midge </span>
         <canvas aria-hidden="true"></canvas>
       </h1>
 
-      <svg
-        class="midge"
-        viewBox="0 0 9 10"
-        shape-rendering="crispEdges"
-        aria-hidden="true"
-      >
-        <path
-          fill="#ff84d3"
-          d="M5 0h1v1H5z M4 1h1v1H4z M6 1h1v1H6z M5 2h1v1H5z M5 3h1v1H5z M6 3h1v1H6z M8 3h1v1H8z M5 4h1v1H5z M0 5h1v1H0z M2 5h1v1H2z M4 5h1v1H4z M5 5h1v1H5z M6 5h1v1H6z M1 6h1v1H1z M3 6h1v1H3z M5 6h1v1H5z M7 6h1v1H7z M1 7h1v1H1z M2 7h1v1H2z M4 7h1v1H4z M6 7h1v1H6z M3 8h1v1H3z M8 9h1v1H8z"
-        />
-      </svg>
+      <div id="midge" class="midge" aria-hidden="true">
+        <canvas id="sprite" width="16" height="16"></canvas>
+      </div>
 
       <div class="instructions">
         <p>
@@ -121,11 +114,14 @@
     </main>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
+    <script src="./assets/main/dither.js"></script>
     <script>
       "use strict";
 
-      for (const canvas of document.querySelectorAll("canvas")) {
-        window.mayflyBitmapText.draw(
+      for (const canvas of document.querySelectorAll(
+        "h1 canvas, .instructions canvas",
+      )) {
+        window.midgeBitmapText.draw(
           canvas,
           canvas.previousElementSibling.textContent,
         );

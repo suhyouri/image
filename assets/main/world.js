@@ -1,13 +1,28 @@
 "use strict";
-window.mayflyWorld = (() => {
+const PREVIEW_TRANSITION_01 = false; // true면 2단계 전환에 테스트용 타임라인 표시
+
+window.midgeWorld = (() => {
   const paper = document.getElementById("paper");
+  if (!paper) return;
   const WIDTH = paper.offsetWidth;
   const HEIGHT = paper.offsetHeight;
   const RADII = [750, 1500, 2250];
-  const DIALOGUE_COLUMNS = 10;
-  const chapterTransitions = { 2: "./transition_01.html", 3: "./transition_02.html", 4: "./transition-03.html", ending: "./ending.html" };
+  const STAGE_LAST_SCENES = [5, 9, 14];
+  // Only automatic chapter triggers are optional; scene entry wipes still run.
+  const transitionTriggersEnabled = () => document.body.dataset.transitionTrigger !== "off";
+  const TRIGGER_RADIUS = 28;
+  const DIALOGUE_FALLBACK_COLUMNS = 21;
+  const TRIGGER_PAGE_DELAY_MS = 300; // 마지막 글자가 나온 뒤 다음 페이지까지
+  const DIALOGUE_CLOSE_MIN_MS = 70; // 자막을 닫기 전 최소 대기 시간
+  const DIALOGUE_CLOSE_MS_PER_LETTER = 95; // 마지막 페이지의 글자당 대기 시간
+  const chapterTransitions = {
+    2: "./transition_01.html?v=no-background-audio17",
+    3: "./transition_02.html?v=movie-captions1",
+    4: "./transition_03.html?v=instant-title2",
+    ending: "./ending.html",
+  };
   const TEXTS = Array.from({ length: 4 }, (_, index) =>
-    (window.MAYFLY_TEXTS[`stage${index + 1}`] || [])
+    (window.MIDGE_TEXTS[`stage${index + 1}`] || [])
       .map((entry) => (typeof entry === "string" ? { text: entry } : entry))
       .filter((entry) => entry.text.trim()),
   );
@@ -17,6 +32,7 @@ window.mayflyWorld = (() => {
   const line = document.getElementById("dialogue-line");
   const screen = document.getElementById("screen");
   const chapterFrame = document.getElementById("chapter-transition");
+  const previewButton = document.getElementById("chapter-preview-button");
   const transitionCanvas = document.getElementById("transition-overlay");
   const transitionContext = transitionCanvas.getContext("2d");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -31,7 +47,9 @@ window.mayflyWorld = (() => {
     transition = null,
     previousFocus = null;
   const playedChapters = new Set();
-  let previousStage = 1,
+  let currentStage = 1,
+    previousStage = 1,
+    endingExitPending = false,
     activeChapter,
     chapterReady = false,
     chapterTimeout;
@@ -40,6 +58,7 @@ window.mayflyWorld = (() => {
     cancelDialogueTyping;
   let dialoguePages = [],
     dialoguePage = 0;
+  let dialogueSource = null;
   let currentX = WIDTH / 2,
     currentY = HEIGHT / 2;
   function stageAt(x, y) {
@@ -47,54 +66,76 @@ window.mayflyWorld = (() => {
     const index = RADII.findIndex((edge) => radius < edge);
     return index < 0 ? 4 : index + 1;
   }
-  function positionDialogue() {
-    if (!currentPoint || dialogue.hidden) return;
-    const frame = screen.getBoundingClientRect();
-    const surface = paper.getBoundingClientRect();
-    const scale = frame.width / screen.clientWidth;
-    const x = (surface.left - frame.left) / scale + currentPoint.x;
-    const y = (surface.top - frame.top) / scale + currentPoint.y;
-    const width = dialogue.offsetWidth;
-    const above = y >= dialogue.offsetHeight + 28;
-    const left = Math.max(
-      12,
-      Math.min(screen.clientWidth - width - 12, x - width / 2),
-    );
-    dialogue.style.left = `${left}px`;
-    dialogue.style.top = `${above ? y - dialogue.offsetHeight - 16 : y + 16}px`;
-    dialogue.classList.toggle("below", !above);
+  function setStage(stage) {
+    if (stage === currentStage) return;
+    const previous = currentStage;
+    currentStage = stage;
+    window.dispatchEvent(new CustomEvent("midge-stage-change", {
+      detail: { stage, previous },
+    }));
   }
-  function dialogueRows(text, credit = false) {
+  function dialogueColumns() {
+    // Use layout pixels: #screen may be uniformly scaled by display.js.
+    const style = getComputedStyle(line);
+    const height = parseFloat(style.getPropertyValue("--subtitle-height")) || 36;
+    const font = window.MIDGE_BITSY_FONT;
+    const advance = font ? height * font.width / font.height : height;
+    // Reserve the book marker on excerpt pages, including its italic overhang.
+    const inset = line.classList.contains("hedva-quote") ? height + 8 + height * 0.22 : 0;
+    return line.clientWidth > 0
+      ? Math.max(1, Math.floor((line.clientWidth - inset) / advance))
+      : DIALOGUE_FALLBACK_COLUMNS;
+  }
+  function dialogueRows(text, credit = false, columns = dialogueColumns()) {
     const rows = [];
-    let remaining = text.trim().normalize("NFC").replace(/\s+/g, " ");
-    while (remaining) {
-      const letters = Array.from(remaining);
-      const tail = letters.slice(DIALOGUE_COLUMNS).join("");
-      const end = /^[,.，。?!！？]+$/u.test(tail)
-        ? DIALOGUE_COLUMNS - 1
-        : DIALOGUE_COLUMNS;
-      rows.push({ text: letters.slice(0, end).join("").trimEnd(), credit });
-      remaining = letters.slice(end).join("").trimStart();
+    const letters = Array.from(text);
+    let start = 0;
+    while (start < letters.length) {
+      let end = Math.min(start + columns, letters.length);
+      // Keep trailing punctuation with the preceding text when possible.
+      if (columns > 1 && /^[,.，。?!！？]+$/u.test(letters.slice(end).join(""))) end--;
+      rows.push({ text: letters.slice(start, end).join("").trimEnd(), credit, start });
+      start = end;
+      while (/\s/u.test(letters[start] || "") && start < letters.length) start++;
     }
     return rows;
   }
   function paginateDialogue({ text, author }) {
     const pages = [];
-    for (const phrase of text.split(/(?<=[,.，。])(?![,.，。])/u)) {
-      const rows = dialogueRows(phrase);
-      for (let i = 0; i < rows.length; i += 2) pages.push(rows.slice(i, i + 2));
-    }
+    const columns = dialogueColumns();
+    const rows = dialogueRows(text, false, columns);
+    for (let i = 0; i < rows.length; i += 2) pages.push(rows.slice(i, i + 2));
     if (author) {
-      for (const row of dialogueRows(author, true)) {
-        if (pages.at(-1).length === 2) pages.push([]);
+      for (const row of dialogueRows(author, true, columns)) {
+        if (!pages.length || pages.at(-1).length === 2) pages.push([]);
         pages.at(-1).push(row);
       }
     }
     return pages;
   }
+  function reflowDialogue() {
+    if (!open || !dialogueSource) return;
+    const first = dialoguePages[dialoguePage]?.[0];
+    if (!first) return;
+    cancelDialogueTyping?.();
+    clearTimeout(closeTimer);
+    // Previously read pages stay consumed; restart only the current page.
+    dialogueSource = first.credit
+      ? { text: "", author: Array.from(dialogueSource.author).slice(first.start).join("") }
+      : { ...dialogueSource, text: Array.from(dialogueSource.text).slice(first.start).join("") };
+    dialoguePages = paginateDialogue(dialogueSource);
+    dialoguePage = 0;
+    showDialoguePage();
+  }
+  if (window.ResizeObserver) new ResizeObserver(reflowDialogue).observe(line);
+  else window.addEventListener("resize", reflowDialogue);
   function showDialoguePage() {
     closeTimer = null;
     const rows = dialoguePages[dialoguePage];
+    line.classList.toggle(
+      "excerpt-start",
+      dialoguePage === 0 && line.classList.contains("hedva-quote"),
+    );
     line.replaceChildren();
     const parts = rows.map(({ text, credit }) => {
       const row = document.createElement(credit ? "sup" : "div");
@@ -107,9 +148,19 @@ window.mayflyWorld = (() => {
       (total, row) => total + Array.from(row.text).length,
       0,
     );
-    cancelDialogueTyping = window.mayflyBitmapText.type(parts, () => {
-      closeTimer = setTimeout(advanceDialoguePage, Math.max(200, letters * 95));
-    });
+    const isTextTrigger = currentPoint.kind === "text";
+    const onPageTyped = () => {
+      const hasNextPage = dialoguePage + 1 < dialoguePages.length;
+      const delay =
+        isTextTrigger && hasNextPage
+          ? TRIGGER_PAGE_DELAY_MS
+          : Math.max(
+              DIALOGUE_CLOSE_MIN_MS,
+              letters * DIALOGUE_CLOSE_MS_PER_LETTER,
+            );
+      closeTimer = setTimeout(advanceDialoguePage, delay);
+    };
+    cancelDialogueTyping = window.midgeBitmapText.type(parts, onPageTyped);
   }
   function advanceDialoguePage() {
     clearTimeout(closeTimer);
@@ -122,16 +173,25 @@ window.mayflyWorld = (() => {
     currentPoint = point;
     previousFocus = document.activeElement;
     const { text, author } = point.entry;
-    textElement.textContent = author ? `${text} ${author}` : text;
-    dialoguePages = paginateDialogue(point.entry);
+    const isExcerpt = author === "요하나 헤드바";
+    textElement.textContent = isExcerpt
+      ? `${author}의 책에서 발췌. ${text}`
+      : author
+        ? `${text} ${author}`
+        : text;
+    line.classList.toggle("hedva-quote", isExcerpt);
+    const normalize = value => (value || "").trim().normalize("NFC").replace(/\s+/g, " ");
+    dialogueSource = { text: normalize(text), author: isExcerpt ? "" : normalize(author) };
+    dialogue.hidden = false;
+    dialoguePages = paginateDialogue(dialogueSource);
     dialoguePage = 0;
     showDialoguePage();
     dialogue.hidden = false;
     open = true;
     document.body.classList.add("dialogue-open");
-    positionDialogue();
     dialogue.focus({ preventScroll: true });
-    window.dispatchEvent(new Event("mayfly-dialogue"));
+    window.dispatchEvent(new Event("midge-text-trigger"));
+    window.dispatchEvent(new Event("midge-dialogue"));
   }
   function close() {
     if (!open) return;
@@ -143,11 +203,12 @@ window.mayflyWorld = (() => {
     document.body.classList.remove("dialogue-open");
     const point = currentPoint;
     currentPoint = null;
+    dialogueSource = null;
     complete(point);
-    window.dispatchEvent(new Event("mayfly-story-read"));
+    window.dispatchEvent(new Event("midge-story-read"));
     if (previousFocus?.isConnected && previousFocus !== document.body)
       previousFocus.focus({ preventScroll: true });
-    window.dispatchEvent(new Event("mayfly-dialogue"));
+    window.dispatchEvent(new Event("midge-dialogue"));
   }
   dialogue.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === "Escape") {
@@ -162,6 +223,8 @@ window.mayflyWorld = (() => {
     element.className = "discovery";
     element.dataset.stage = point.stage;
     element.dataset.kind = point.kind;
+    const isQuote = point.kind === "text" && Boolean(point.entry.author?.trim());
+    element.dataset.quote = String(isQuote);
     element.setAttribute("aria-label", label);
     element.style.left = `${point.x}px`;
     element.style.top = `${point.y}px`;
@@ -197,26 +260,124 @@ window.mayflyWorld = (() => {
   const scenes = [
     { id: "scene_01", title: "어깨 주사", x: 185, y: 140, color: "#59ff43" },
     { id: "scene_02", title: "병원", x: -230, y: -45, color: "#00ccff" },
-    { id: "scene_03", title: "집에서 재활운동", x: 285, y: -125, color: "#371f5c" },
+    {
+      id: "scene_03",
+      title: "집에서 재활운동",
+      x: 285,
+      y: -125,
+      color: "#371f5c",
+    },
     { id: "scene_04", title: "밤", x: -510, y: 240, color: "#000000" },
-    { id: "scene_05", title: "야외운동기구 하러가기", x: 510, y: -275, color: "#ff7a18" },
-    { id: "scene_06", title: "타로카드 리딩", x: -805, y: -390, color: "#9900ff" },
-    { id: "scene_07", title: "어느 병원에 갈까?", x: 830, y: 400, color: "#2d5228" },
+    {
+      id: "scene_05",
+      title: "야외운동기구 하러가기",
+      x: 510,
+      y: -275,
+      color: "#ff7a18",
+    },
+    {
+      id: "scene_06",
+      title: "타로카드 리딩",
+      x: -805,
+      y: -390,
+      color: "#9900ff",
+    },
+    {
+      id: "scene_07",
+      title: "어느 병원에 갈까?",
+      x: 830,
+      y: 400,
+      color: "#2d5228",
+    },
+    {
+      id: "scene_08",
+      title: "어떤 의사선생님이 나를 고쳐줄 수 있을까...",
+      x: 1100,
+      y: 530,
+      color: "#a11117",
+    },
+    {
+      id: "scene_09",
+      title: "소원탑 쌓기",
+      x: 2160,
+      y: -920,
+      color: "#7b756d",
+    },
+    { id: "scene_10", title: "수술실", x: 1920, y: -500, color: "#58647a" },
+    { id: "scene_11", title: "더디다", x: 2080, y: -300, color: "#ffe34d" },
+    { id: "scene_12", title: "거스러미", x: 2175, y: -90, color: "#ff0000" },
+    { id: "scene_13", title: "통증을 설명하기", x: 2410, y: -345, color: "#2439e6" },
+    { id: "scene_14", title: "하늘을 비난하기", x: 2730, y: -585, color: "#3479a4" },
+    { id: "scene_15", title: "나를 우주의 점처럼 느끼기", x: 2730, y: -90, color: "#000000" },
+    { id: "scene_17", title: "춤추기", x: 3040, y: 420, color: "#74ff92" },
   ];
   for (const { id, title, x, y, color } of scenes) {
-    const sceneX = WIDTH / 2 + x;
-    const sceneY = HEIGHT / 2 + y;
-    addPoint({
-      id,
-      kind: "scene",
-      stage: stageAt(sceneX, sceneY),
-      x: sceneX,
-      y: sceneY,
-      entry: { text: title },
-      color,
-      destination: `./${id}.html`,
-    }, `${title} 열기`);
+    const number = Number(id.slice("scene_".length));
+    const stageIndex = STAGE_LAST_SCENES.findIndex((last) => number <= last);
+    const stage = stageIndex < 0 ? 4 : stageIndex + 1;
+    const innerEdge = RADII[stage - 2] ?? 0;
+    const outerEdge = RADII[stage - 1] ?? Infinity;
+    // Leave room for the entire trigger inside the scene's stage ring.
+    const padding = TRIGGER_RADIUS + 1;
+    const radius = Math.max(
+      innerEdge + padding,
+      Math.min(outerEdge - padding, Math.hypot(x, y)),
+    );
+    const angle = Math.atan2(y, x);
+    addPoint(
+      {
+        id,
+        kind: "scene",
+        stage,
+        x: WIDTH / 2 + Math.cos(angle) * radius,
+        y: HEIGHT / 2 + Math.sin(angle) * radius,
+        entry: { text: title },
+        color,
+        destination: `./${id}.html${id === "scene_01" ? "?v=intro-controls2" : id === "scene_02" ? "?v=egg-rewind-only-20261121" : id === "scene_03" ? "?v=full-turn-rest9" : id === "scene_04" ? "?v=initial-controls1" : id === "scene_06" ? "?v=initial-controls1" : id === "scene_07" ? "?v=colored-controls2" : id === "scene_08" ? "?v=initial-controls1" : id === "scene_09" ? "?v=arrow-wish-choice9" : id === "scene_10" ? "?v=upright-triangle-zoom7" : id === "scene_11" ? "?v=cutout-dither-exit10" : id === "scene_12" ? "?v=five-snaps-ending3" : id === "scene_13" ? "?v=white-snake-restored23" : id === "scene_14" ? "?v=pixel-title-guide9" : id === "scene_15" ? "?v=title-and-controls1" : id === "scene_17" ? "?v=edited-audio-notes5" : ""}`,
+      },
+      `${title} 열기`,
+    );
   }
+
+  function randomizeStageOne() {
+    const stagePoints = points.filter((point) => point.stage === 1);
+    const positions = [];
+    const innerRadius = 150;
+    const outerRadius = RADII[0] - TRIGGER_RADIUS;
+    const spacing = TRIGGER_RADIUS * 2 + 8;
+
+    while (positions.length < stagePoints.length) {
+      let position;
+      for (let attempt = 0; attempt < 200; attempt++) {
+        const angle = Math.random() * 2 * Math.PI;
+        const radius = Math.sqrt(
+          innerRadius ** 2 +
+            Math.random() * (outerRadius ** 2 - innerRadius ** 2),
+        );
+        const x = WIDTH / 2 + Math.cos(angle) * radius;
+        const y = HEIGHT / 2 + Math.sin(angle) * radius;
+        if (
+          positions.every(
+            (other) => Math.hypot(x - other.x, y - other.y) >= spacing,
+          )
+        ) {
+          position = { x, y };
+          break;
+        }
+      }
+      if (!position) return;
+      positions.push(position);
+    }
+
+    stagePoints.forEach((point, index) => {
+      const { x, y } = positions[index];
+      point.x = x;
+      point.y = y;
+      point.element.style.left = `${x}px`;
+      point.element.style.top = `${y}px`;
+    });
+  }
+  randomizeStageOne();
 
   function closeChapter() {
     clearTimeout(chapterTimeout);
@@ -225,13 +386,15 @@ window.mayflyWorld = (() => {
     chapterFrame.hidden = true;
     chapterFrame.removeAttribute("src");
     document.getElementById("viewport").focus({ preventScroll: true });
-    window.dispatchEvent(new Event("mayfly-dialogue"));
+    window.dispatchEvent(new Event("midge-dialogue"));
   }
   function showChapter(stage) {
     activeChapter = stage;
     chapterReady = false;
     chapterFrame.title = stage === "ending" ? "엔딩" : `${stage}단계 전환`;
-    chapterFrame.src = chapterTransitions[stage];
+    const timeline = PREVIEW_TRANSITION_01 && stage === 2
+      ? `${chapterTransitions[stage].includes("?") ? "&" : "?"}timeline=1` : "";
+    chapterFrame.src = chapterTransitions[stage] + timeline;
     chapterFrame.hidden = false;
     if (!reduced.matches) {
       drawIris(1);
@@ -243,16 +406,18 @@ window.mayflyWorld = (() => {
     if (chapterFrame.hidden || chapterReady) return;
     chapterReady = true;
     clearTimeout(chapterTimeout);
-    const videoEndsAt = performance.now() + 3630;
     beginWipe(
       "#000000",
       () => {
-        if (activeChapter !== 2) {
-          sendChapterMessage("mayfly-chapter-captions-start");
-          if (activeChapter !== "ending") chapterTimeout = setTimeout(finishChapter, 60000);
-          return;
-        }
-        chapterTimeout = setTimeout(showChapterTitle, Math.max(0, videoEndsAt - performance.now()));
+        sendChapterMessage("midge-chapter-captions-start");
+        if (
+          activeChapter !== "ending" &&
+          !(PREVIEW_TRANSITION_01 && activeChapter === 2)
+        )
+          chapterTimeout = setTimeout(
+            finishChapter,
+            activeChapter === 2 ? 180000 : 90000,
+          );
       },
       drawIrisOpen,
     );
@@ -261,39 +426,45 @@ window.mayflyWorld = (() => {
     const origin = location.protocol === "file:" ? "*" : location.origin;
     chapterFrame.contentWindow.postMessage({ type }, origin);
   }
-  function showChapterTitle() {
-    sendChapterMessage("mayfly-chapter-title-start");
-    chapterTimeout = setTimeout(finishChapter, 2000);
-  }
   function finishChapter() {
     clearTimeout(chapterTimeout);
     beginWipe(
       "#000000",
       () => {
         if (activeChapter === "ending") {
-          window.mayflyHome.goHome();
+          window.midgeHome.goHome();
           return;
         }
         closeChapter();
-        window.mayflyLife.reset();
+        window.midgeLife.reset({ highlightGain: true });
         beginWipe("#000000", null, drawIrisOpen);
       },
       drawIris,
     );
   }
   window.addEventListener("message", (event) => {
-    if (chapterFrame.hidden || event.source !== chapterFrame.contentWindow) return;
-    if (event.data?.type === "mayfly-chapter-transition-ready") revealChapter();
-    if (activeChapter !== 2 && event.data?.type === "mayfly-chapter-transition-ended") finishChapter();
+    if (chapterFrame.hidden || event.source !== chapterFrame.contentWindow)
+      return;
+    if (event.data?.type === "midge-chapter-transition-ready") revealChapter();
+    if (event.data?.type === "midge-chapter-transition-ended") finishChapter();
   });
+  if (PREVIEW_TRANSITION_01 && previewButton) {
+    previewButton.hidden = false;
+    previewButton.addEventListener("click", () => {
+      if (window.midgeWorld.paused) return;
+      window.dispatchEvent(new Event("midge-dialogue"));
+      beginWipe("#000000", () => showChapter(2), drawIris);
+    });
+  }
 
   function activate(point) {
     if (
       open ||
+      endingExitPending ||
       transition ||
       !chapterFrame.hidden ||
-      window.mayflyHome?.waiting ||
-      window.mayflyMinigame.active ||
+      window.midgeHome?.waiting ||
+      window.midgeMinigame.active ||
       point.visited ||
       !point.armed
     )
@@ -301,11 +472,11 @@ window.mayflyWorld = (() => {
     if (point.kind === "scene") {
       point.armed = false;
       window.dispatchEvent(
-        new CustomEvent("mayfly-minigame", {
+        new CustomEvent("midge-minigame", {
           detail: { id: point.id, stage: point.stage, x: point.x, y: point.y },
         }),
       );
-      beginWipe(point.color, () => window.mayflyMinigame.open(point));
+      beginWipe(point.color, () => window.midgeMinigame.open(point));
       return;
     }
     show(point);
@@ -335,35 +506,23 @@ window.mayflyWorld = (() => {
     BLINK_HOLD = 0.08,
     BLINK_OPEN = 0.28;
   const BLINK_DURATION = BLINK_CLOSE + BLINK_HOLD + BLINK_OPEN;
-  const OPENING_BLINK_SECONDS = 0.36;
-  const OPENING_LID_CURVE = 0.24;
   function blinkProgress(elapsed) {
     if (elapsed < BLINK_CLOSE) return elapsed / BLINK_CLOSE;
     if (elapsed < BLINK_CLOSE + BLINK_HOLD) return 1;
     return Math.max(0, 1 - (elapsed - BLINK_CLOSE - BLINK_HOLD) / BLINK_OPEN);
   }
-  function drawTransition(
-    progress,
-    shade = transition?.shade ?? 255,
-    curvature = 0,
-  ) {
+  function drawTransition(progress) {
     const width = transitionCanvas.width,
       height = transitionCanvas.height;
     const image = transitionContext.createImageData(width, height);
+    const shade = transition?.shade ?? 255;
     const eased = progress * progress * (3 - 2 * progress),
       edge = 1;
     const gap = (height / 2 + edge) * (1 - eased) - edge / 2;
-    const arc = height * curvature * 4 * eased * (1 - eased);
-    const centerY = height / 2 + arc * 0.22;
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
-        const horizontal = (2 * (x + 0.5)) / width - 1;
-        const lidGap = gap - arc * horizontal ** 2;
-        const distance = Math.abs(y + 0.5 - centerY);
-        const density = Math.max(
-          0,
-          Math.min(1, (distance - lidGap) / edge + 0.5),
-        );
+        const distance = Math.abs(y + 0.5 - height / 2);
+        const density = Math.max(0, Math.min(1, (distance - gap) / edge + 0.5));
         if (density > (bayer[(y % 8) * 8 + (x % 8)] + 0.5) / 64) {
           const i = (y * width + x) * 4;
           image.data[i] = image.data[i + 1] = image.data[i + 2] = shade;
@@ -371,30 +530,6 @@ window.mayflyWorld = (() => {
         }
       }
     transitionContext.putImageData(image, 0, 0);
-  }
-  function closeOpeningEye() {
-    if (reduced.matches) return Promise.resolve();
-    drawTransition(0, 0);
-    transitionCanvas.classList.add("opening-blink");
-    transitionCanvas.hidden = false;
-    return new Promise((resolve) => {
-      const start = performance.now();
-      function closeFrame(now) {
-        const progress = Math.max(
-          0,
-          Math.min(1, (now - start) / (OPENING_BLINK_SECONDS * 1000)),
-        );
-        drawTransition(progress, 0, OPENING_LID_CURVE);
-        if (progress < 1) {
-          requestAnimationFrame(closeFrame);
-          return;
-        }
-        transitionCanvas.hidden = true;
-        transitionCanvas.classList.remove("opening-blink");
-        resolve();
-      }
-      requestAnimationFrame(closeFrame);
-    });
   }
   const WIPE_DURATION = 1;
   function drawWipe(progress, color) {
@@ -455,20 +590,22 @@ window.mayflyWorld = (() => {
     else if (transition) drawTransition(blinkProgress(transition.elapsed));
     else if (!chapterFrame.hidden && !chapterReady && !transitionCanvas.hidden)
       drawIris(1);
-    requestAnimationFrame(positionDialogue);
   });
   return {
     stageAt,
-    closeOpeningEye,
     complete,
+    get stage() {
+      return currentStage;
+    },
     get paused() {
       return (
         open ||
+        endingExitPending ||
         !chapterFrame.hidden ||
         transition !== null ||
-        window.mayflyMinigame.active ||
-        !!window.mayflyAdmin?.paused ||
-        !!window.mayflyHome?.waiting
+        window.midgeMinigame.active ||
+        !!window.midgeAdmin?.paused ||
+        !!window.midgeHome?.waiting
       );
     },
     get transitioning() {
@@ -484,12 +621,15 @@ window.mayflyWorld = (() => {
       dialogue.hidden = true;
       document.body.classList.remove("dialogue-open");
       transition = null;
+      endingExitPending = false;
       transitionCanvas.hidden = true;
       currentX = WIDTH / 2;
       currentY = HEIGHT / 2;
+      setStage(1);
       previousStage = 1;
       playedChapters.clear();
       closeChapter();
+      randomizeStageOne();
       points.forEach((point) => {
         point.armed = true;
         point.visited = false;
@@ -498,9 +638,16 @@ window.mayflyWorld = (() => {
       });
     },
     wipe: beginWipe,
+    beginEndingExit() {
+      if (this.paused) return false;
+      endingExitPending = true;
+      window.dispatchEvent(new Event("midge-dialogue"));
+      return true;
+    },
     reachEdge() {
       if (transition || !chapterFrame.hidden) return;
-      window.dispatchEvent(new Event("mayfly-dialogue"));
+      endingExitPending = false;
+      window.dispatchEvent(new Event("midge-dialogue"));
       beginWipe("#000000", () => showChapter("ending"), drawIris);
     },
     wrap(teleport, onComplete) {
@@ -523,7 +670,8 @@ window.mayflyWorld = (() => {
     update(dt, x, y) {
       currentX = x;
       currentY = y;
-      if (window.mayflyAdmin?.paused || window.mayflyHome?.waiting) return;
+      setStage(stageAt(x, y));
+      if (window.midgeAdmin?.paused || window.midgeHome?.waiting || endingExitPending) return;
       if (transition) {
         transition.elapsed += dt;
         const t = transition.elapsed;
@@ -550,13 +698,13 @@ window.mayflyWorld = (() => {
         }
         return;
       }
-      if (open || !chapterFrame.hidden || window.mayflyMinigame.active) return;
+      if (open || !chapterFrame.hidden || window.midgeMinigame.active) return;
       const stage = stageAt(x, y);
       const crossed = previousStage + 1 === stage;
       previousStage = stage;
-      if (crossed && chapterTransitions[stage] && !playedChapters.has(stage)) {
+      if (transitionTriggersEnabled() && crossed && chapterTransitions[stage] && !playedChapters.has(stage)) {
         playedChapters.add(stage);
-        window.dispatchEvent(new Event("mayfly-dialogue"));
+        window.dispatchEvent(new Event("midge-dialogue"));
         beginWipe("#000000", () => showChapter(stage), drawIris);
         return;
       }
@@ -564,7 +712,7 @@ window.mayflyWorld = (() => {
         if (
           !point.visited &&
           point.armed &&
-          Math.hypot(x - point.x, y - point.y) <= 28
+          Math.hypot(x - point.x, y - point.y) <= TRIGGER_RADIUS
         ) {
           activate(point);
           break;

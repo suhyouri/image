@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>불안해 하기 · This Midge</title>
+    <link rel="stylesheet" href="./assets/main/game.css" />
+    <style>
+      #screen {
+        background: #fff;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #intro-title {
+        position: absolute;
+        left: 50%; top: 50%;
+        transform: translate(-50%, -50%);
+        margin: 0; padding: 16px 24px;
+        background: #000;
+      }
+      #intro-title canvas { display: block; width: auto; height: 54px; image-rendering: pixelated; }
+      #guide {
+        position: absolute;
+        left: 48px; right: 48px; bottom: 30px;
+        margin: 0; padding: 12px 24px;
+        background: #000; pointer-events: none;
+      }
+      #guide canvas { display: block; width: auto; height: 36px; image-rendering: pixelated; }
+      #guide canvas + canvas { margin-top: 8px; }
+      #status:not(:empty) {
+        position: absolute;
+        top: 24px;
+        left: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="display-frame">
+      <main id="screen" tabindex="-1" aria-label="손톱 거스러미 떼기">
+        <canvas id="stage" width="1024" height="600"></canvas>
+        <h1 id="intro-title" aria-label="불안해 하기" hidden><canvas aria-hidden="true"></canvas></h1>
+        <div id="guide" role="status" hidden>
+          <canvas aria-hidden="true"></canvas>
+          <canvas aria-hidden="true"></canvas>
+          <canvas aria-hidden="true"></canvas>
+          <canvas aria-hidden="true"></canvas>
+        </div>
+        <p id="status" class="sr-only" role="status"></p>
+      </main>
+    </div>
+    <audio id="scene-music" src="./scenes/scene_12/bg-clock.wav" preload="auto" loop></audio>
+    <script src="./assets/main/display.js"></script>
+    <script src="./assets/fonts/unicode-asian.js"></script>
+    <script src="./assets/fonts/bitmap-text.js"></script>
+    <script src="./assets/main/scene-session.js"></script>
+    <script src="./assets/main/scene-sound.js"></script>
+    <script>
+      "use strict";
+
+      (() => {
+        const stage = document.getElementById("stage");
+        const context = stage.getContext("2d", { alpha: false });
+        const { width, height } = stage;
+        const guide = document.getElementById("guide");
+        const sceneTitle = document.getElementById("intro-title");
+        let introElapsed = 0;
+        let introComplete = false;
+        const status = document.getElementById("status");
+        const standalone = window.parent === window;
+        const origin = location.protocol === "file:" ? "null" : location.origin;
+        const nail = { x: 660, y: 225 };
+        const direction = { x: -0.42, y: 0.91 };
+        const pullDistance = 112;
+        const hitRadius = 54;
+        const regrowDelay = 0.7;
+        const regrowDuration = 0.75;
+        const keys = new Set();
+        let running = standalone;
+        const sceneMusic = document.getElementById("scene-music");
+        sceneMusic.volume = 0.45;
+        function syncMusic() {
+          if (!running || document.hidden) sceneMusic.pause();
+          else if (sceneMusic.paused) sceneMusic.play().catch(() => {});
+        }
+        window.addEventListener("keydown", syncMusic);
+        window.addEventListener("pointerdown", syncMusic);
+        window.addEventListener("pagehide", () => sceneMusic.pause());
+        syncMusic();
+        let art;
+        let audio;
+        let playSound;
+        let pointer = null;
+        let wheel = { left: 0, right: 0, receivedAt: -Infinity };
+        let approach = 0;
+        let stretch = 0;
+        let targetApproach = 0;
+        let targetStretch = 0;
+        let blood = 0;
+        let queuedPull = false;
+        let release = null;
+        let finished = false;
+        let snapCount = 0;
+        let endingElapsed = null;
+        let previousTime = null;
+
+        const clamp = (value) => Math.max(0, Math.min(1, value));
+
+        async function loadImage(file) {
+          const image = new Image();
+          image.src = `./scenes/scene_12/${file}.png`;
+          await image.decode();
+          return image;
+        }
+
+        // Trace each sheet so the white pixels inside it rotate with the red dither.
+        const outlines = {
+          palm: new Path2D(
+            "M303 0 Q272 27 254 77 Q242 112 243 147 L251 480 L243 556 V600 " +
+              "H783 V546 L760 454 Q731 349 707 287 Q688 229 663 169 " +
+              "Q649 149 625 149 H580 Q556 103 526 81 Q505 59 457 66 " +
+              "Q444 44 421 49 L386 54 Q366 12 345 0 Z",
+          ),
+          fingertip: new Path2D(
+            "M179 180 L163 184 L107 216 L55 260 L43 264 L19 288 L3 308 L0 328 " +
+              "L27 364 H59 L63 356 L163 316 L187 300 L219 268 L231 244 V216 L223 200 L199 180 Z",
+          ),
+          thumb: new Path2D(
+            "M39 76 Q10 95 3 132 L0 208 L11 292 L55 468 H231 L211 390 L191 328 " +
+              "L171 252 L155 200 L123 136 L71 80 L63 76 Z",
+          ),
+          innerFinger: new Path2D(
+            "M560 0 H617 Q642 4 642 29 V136 Q682 138 726 155 Q740 162 737 186 " +
+              "Q733 272 701 331 Q675 408 653 471 Q635 541 583 571 Q553 597 537 600 " +
+              "Q489 607 470 572 Q447 541 452 475 L455 432 L480 397 " +
+              "Q421 462 393 490 Q338 545 311 533 Q281 527 286 451 " +
+              "Q289 372 320 319 Q393 211 448 115 Q490 15 560 0 Z",
+          ),
+          nail: new Path2D(
+            "M660 236 L675 254 L691 271 L717 309 L699 315 L672 320 L668 281 Z",
+          ),
+        };
+        const base = { x: 894, y: 600 };
+        const palmScale = 548 / 600;
+        const hinge = { x: -70, y: -445 };
+        // const hinge = { x: -78, y: -415 };
+        const grasp = { x: -156, y: 41 };
+
+        function setGuide() {
+          const lines = ["← ↓ 왼쪽으로 이동", "↑ → 오른쪽으로 이동"];
+          guide.replaceChildren(...lines.map(text => {
+            const canvas = document.createElement("canvas");
+            canvas.setAttribute("aria-hidden", "true");
+            window.midgeBitmapText.draw(canvas, text);
+            return canvas;
+          }));
+          guide.setAttribute("aria-label", lines.join(". "));
+          guide.hidden = true;
+        }
+
+        function updateIntro(dt) {
+          if (introComplete) return;
+          introElapsed += dt;
+          sceneTitle.hidden = introElapsed >= 2;
+          guide.hidden = introElapsed < 2 || introElapsed >= 6;
+          if (introElapsed >= 6) {
+            introComplete = true;
+            keys.clear();
+            wheel = { left: 0, right: 0, receivedAt: -Infinity };
+            status.textContent = "← ↓ 왼쪽으로 이동. ↑ → 오른쪽으로 이동.";
+          }
+        }
+
+        function unlockAudio() {
+          const Audio = window.AudioContext || window.webkitAudioContext;
+          if (!Audio) return;
+          if (!audio) {
+            audio = new Audio();
+            playSound = window.midgeCreateSceneSound(audio);
+          }
+          if (audio.state !== "running") audio.resume().catch(() => {});
+        }
+
+        function showEnding() {
+          endingElapsed = 0;
+          keys.clear();
+          pointer = null;
+          queuedPull = false;
+          const text = "이제 그만하자..!";
+          const canvas = document.createElement("canvas");
+          canvas.setAttribute("aria-hidden", "true");
+          window.midgeBitmapText.draw(canvas, text);
+          guide.replaceChildren(canvas);
+          guide.setAttribute("aria-label", text);
+          guide.hidden = false;
+          status.textContent = text;
+        }
+
+        function snap(time) {
+          if (endingElapsed !== null || finished) return;
+          snapCount++;
+          const pose = jointPose(1, 1, time);
+          release = {
+            elapsed: 0,
+            nailStart: pose.nailStart,
+            grasp: pose.grasp,
+          };
+          pointer = null;
+          guide.hidden = true;
+          status.textContent = "거스러미가 떨어졌습니다.";
+          if (audio?.state === "running") playSound("snap");
+          else if (!standalone) {
+            window.parent.postMessage(
+              { type: "midge-scene-sound", kind: "snap" },
+              origin === "null" ? "*" : origin,
+            );
+          }
+          if (snapCount >= 5) showEnding();
+        }
+
+        function rotateFrom(origin, point, angle) {
+          const cos = Math.cos(angle);
+          const sin = Math.sin(angle);
+          return {
+            x: origin.x + point.x * cos - point.y * sin,
+            y: origin.y + point.x * sin + point.y * cos,
+          };
+        }
+
+        function jointPose(closed, tension, time) {
+          const open = 1 - closed;
+          const tremor =
+            Math.max(0, tension - 0.65) * Math.sin(time / 17) * 0.045;
+          const palmAngle = 0.1 * open - 0.19 * tension;
+          const fingertipAngle =
+            palmAngle + 0.29 * open - 0.33 * tension + tremor;
+          const thumbAngle = -0.045 * open - 0.055 * tension;
+          const tipOrigin = rotateFrom(base, hinge, palmAngle);
+          const nailStart = rotateFrom(
+            { x: 746, y: 599 },
+            { x: -75, y: -349 },
+            thumbAngle,
+          );
+          return {
+            palmAngle,
+            fingertipAngle,
+            thumbAngle,
+            tipOrigin,
+            nailStart,
+            grasp: rotateFrom(tipOrigin, grasp, fingertipAngle),
+          };
+        }
+
+        function drawPart(image, outline, x, y, opacity) {
+          context.save();
+          context.translate(x, y);
+          context.clip(outline);
+          context.fillStyle = "#fff";
+          context.fillRect(0, 0, image.width, image.height);
+          context.globalAlpha = opacity;
+          context.drawImage(image, 0, 0);
+          context.restore();
+        }
+
+        function drawRig(pose) {
+          context.save();
+          context.translate(900, 128);
+          context.rotate(-pose.palmAngle * 0.45);
+          context.scale(0.46, 0.46);
+          drawPart(art.innerFinger, outlines.innerFinger, -610, 0, 0.54);
+          context.restore();
+
+          context.save();
+          context.translate(746, 599);
+          context.rotate(pose.thumbAngle);
+          context.scale(1, 1.07);
+          drawPart(art.thumb, outlines.thumb, -186, -468, 0.32);
+          context.restore();
+
+          context.save();
+          context.translate(pose.tipOrigin.x, pose.tipOrigin.y);
+          context.rotate(pose.fingertipAngle);
+          drawPart(art.fingertip, outlines.fingertip, -161, -282, 0.27);
+          context.restore();
+
+          context.save();
+          context.translate(base.x, base.y);
+          context.rotate(pose.palmAngle);
+          context.scale(palmScale, palmScale);
+          drawPart(art.palm, outlines.palm, -345, -600, 0.26);
+          context.restore();
+        }
+
+        function drawHangnail(start, end, thickness = 0.48) {
+          const dx = end.x - start.x;
+          const dy = end.y - start.y;
+          const length = Math.hypot(dx, dy);
+          if (length < 1) return;
+          context.save();
+          context.translate(end.x, end.y);
+          context.rotate(Math.atan2(dy, dx) + Math.PI);
+          context.scale(length / 88, thickness);
+          context.rotate(-Math.atan2(71, 55));
+          context.translate(-660, -236);
+          context.clip(outlines.nail);
+          context.drawImage(art.hangnail, 0, 0);
+          context.restore();
+        }
+
+        function drawBlood(point, fall = 0) {
+          if (blood === 0) return;
+          const x = Math.round(point.x / 2) * 2;
+          const y = Math.round(point.y / 2) * 2;
+          const size = 4 + Math.round(blood * 4) * 2;
+          context.fillStyle = "#a10000";
+          context.fillRect(x - 2, y, size, 4);
+          context.fillRect(x + 2, y + 4, 4, size);
+          if (blood > 0.35) {
+            context.fillStyle = "#d60000";
+            const dropY = y + size + 6 + Math.round(fall / 2) * 2;
+            context.fillRect(x + 4, dropY, 4, 6);
+            context.fillRect(x + 2, dropY + 2, 8, 4);
+          }
+        }
+
+        function drawAttachedNail(pose, grip, growth = 1) {
+          const { nailStart, grasp } = pose;
+          const x = -15 + (grasp.x - nailStart.x + 15) * grip;
+          const y = -25 + (grasp.y - nailStart.y + 25) * grip;
+          drawHangnail(
+            nailStart,
+            { x: nailStart.x + x * growth, y: nailStart.y + y * growth },
+            0.48 * Math.min(1, growth * 2),
+          );
+        }
+
+        function resetGrip() {
+          release = null;
+          approach = stretch = targetApproach = targetStretch = blood = 0;
+          queuedPull = false;
+          status.textContent = "거스러미가 다시 자랐습니다.";
+        }
+
+        function draw(time) {
+          context.fillStyle = art.background;
+          context.fillRect(0, 0, width, height);
+          if (release) {
+            const { elapsed, nailStart, grasp } = release;
+            const recoil = clamp(elapsed / 0.44);
+            const growth = clamp((elapsed - regrowDelay) / regrowDuration);
+            const pose = jointPose(1 - recoil, 1 - recoil, time);
+            drawRig(pose);
+            context.save();
+            context.globalAlpha = 1 - growth;
+            drawBlood(pose.nailStart, Math.min(52, elapsed ** 2 * 92));
+            context.restore();
+            drawAttachedNail(pose, 0, growth);
+            if (elapsed < 0.58) {
+              const x = elapsed * direction.x * 320;
+              const y = elapsed * direction.y * 320;
+              drawHangnail(
+                { x: grasp.x + x, y: grasp.y + y },
+                {
+                  x: grasp.x + (grasp.x - nailStart.x) * 0.27 + x,
+                  y: grasp.y + (grasp.y - nailStart.y) * 0.27 + y,
+                },
+              );
+            }
+            return;
+          }
+
+          const pose = jointPose(approach, stretch, time);
+          drawRig(pose);
+          const grip =
+            pointer || queuedPull || approach === 1 || stretch > 0
+              ? approach
+              : 0;
+          drawAttachedNail(pose, grip);
+          drawBlood(pose.nailStart);
+        }
+
+        function moveValue(value, target, distance) {
+          if (value < target) return Math.min(target, value + distance);
+          return Math.max(target, value - distance);
+        }
+
+        function frame(time) {
+          const dt =
+            previousTime === null
+              ? 0
+              : Math.min(0.05, (time - previousTime) / 1000);
+          previousTime = time;
+          if (art && running && !document.hidden) {
+            if (endingElapsed !== null) {
+              endingElapsed += dt;
+              if (release) release.elapsed = Math.min(regrowDelay, release.elapsed + dt);
+              draw(time);
+              if (endingElapsed >= 3) {
+                finished = true;
+                running = false;
+                syncMusic();
+                window.midgeScene.complete();
+                return;
+              }
+              requestAnimationFrame(frame);
+              return;
+            }
+            if (!introComplete) {
+              updateIntro(dt);
+              draw(time);
+              requestAnimationFrame(frame);
+              return;
+            }
+            if (release) {
+              release.elapsed += dt;
+              if (release.elapsed >= regrowDelay + regrowDuration) resetGrip();
+            } else {
+              const hasWheel = time - wheel.receivedAt <= 180;
+              const leftKey = Number(keys.has("ArrowLeft") || keys.has("ArrowDown"));
+              const left = Math.max(
+                leftKey,
+                hasWheel ? Math.abs(wheel.left) : 0,
+              );
+              const up = Number(keys.has("ArrowUp") || keys.has("ArrowRight"));
+              if (!pointer && !queuedPull) {
+                targetApproach = clamp(targetApproach + (left - up) * dt * 2.1);
+                const pull =
+                  !up && approach === 1
+                    ? Math.max(leftKey, hasWheel ? Math.abs(wheel.right) : 0)
+                    : 0;
+                targetStretch = clamp(
+                  targetStretch + (pull ? pull * 1.7 : up ? -2.1 : -0.7) * dt,
+                );
+              }
+              approach = moveValue(
+                approach,
+                pointer || queuedPull ? 1 : targetApproach,
+                dt * 4,
+              );
+              stretch = moveValue(
+                stretch,
+                queuedPull ? 1 : pointer ? pointer.pull : targetStretch,
+                dt * 5,
+              );
+              blood = Math.max(blood, clamp((stretch - 0.15) / 0.85));
+              if (approach === 1 && stretch === 1) snap(time);
+            }
+            draw(time);
+          }
+          requestAnimationFrame(frame);
+        }
+
+        function toStage(event) {
+          const bounds = stage.getBoundingClientRect();
+          const scale = Math.min(bounds.width / width, bounds.height / height);
+          return {
+            x:
+              (event.clientX -
+                bounds.left -
+                (bounds.width - width * scale) / 2) /
+              scale,
+            y:
+              (event.clientY -
+                bounds.top -
+                (bounds.height - height * scale) / 2) /
+              scale,
+          };
+        }
+
+        function movePointer(event) {
+          if (pointer?.id !== event.pointerId) return;
+          const { x, y } = toStage(event);
+          const dx = x - pointer.x;
+          const dy = y - pointer.y;
+          const distance = dx * direction.x + dy * direction.y;
+          pointer.pull =
+            distance >= Math.hypot(dx, dy) * 0.7
+              ? clamp(distance / pullDistance)
+              : 0;
+          if (pointer.pull === 1) queuedPull = true;
+        }
+
+        stage.addEventListener("pointerdown", (event) => {
+          if (
+            !running ||
+            !introComplete ||
+            endingElapsed !== null ||
+            !art ||
+            release ||
+            pointer ||
+            queuedPull ||
+            event.button !== 0
+          )
+            return;
+          const { x, y } = toStage(event);
+          if (Math.hypot(x - nail.x, y - nail.y) > hitRadius) return;
+          unlockAudio();
+          pointer = { id: event.pointerId, x, y, pull: 0 };
+          targetApproach = 0;
+          targetStretch = 0;
+          stage.setPointerCapture(event.pointerId);
+        });
+        stage.addEventListener("pointermove", movePointer);
+        stage.addEventListener("pointerup", (event) => {
+          movePointer(event);
+          if (pointer?.id === event.pointerId) pointer = null;
+        });
+        stage.addEventListener("lostpointercapture", (event) => {
+          if (pointer?.id === event.pointerId) pointer = null;
+        });
+
+        window.addEventListener("keydown", (event) => {
+          if (
+            !running ||
+            !introComplete ||
+            endingElapsed !== null ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            !["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"].includes(event.key)
+          )
+            return;
+          event.preventDefault();
+          unlockAudio();
+          keys.add(event.key);
+        });
+        window.addEventListener("keyup", (event) => keys.delete(event.key));
+        window.addEventListener("blur", () => keys.clear());
+        window.addEventListener("message", (event) => {
+          if (
+            standalone ||
+            event.source !== window.parent ||
+            event.origin !== origin
+          )
+            return;
+          if (event.data?.type === "midge-mini-state") {
+            running = event.data.running === true && !finished;
+            syncMusic();
+            previousTime = null;
+            keys.clear();
+            if (!running) pointer = null;
+            wheel = { left: 0, right: 0, receivedAt: -Infinity };
+          }
+          if (running && event.data?.type === "midge-wheel-input") {
+            const { left, right } = event.data;
+            if (
+              [left, right].every(
+                (value) => Number.isFinite(value) && Math.abs(value) <= 1,
+              )
+            )
+              wheel = { left, right, receivedAt: performance.now() };
+          }
+        });
+        document.addEventListener("visibilitychange", () => {
+          syncMusic();
+          previousTime = null;
+          keys.clear();
+          pointer = null;
+          wheel = { left: 0, right: 0, receivedAt: -Infinity };
+        });
+
+        context.imageSmoothingEnabled = false;
+        Promise.all(
+          ["palm", "fingertip", "thumb", "5-1024x600", "hangnail"].map(
+            loadImage,
+          ),
+        )
+          .then(([palm, fingertip, thumb, innerFinger, hangnail]) => {
+            const tile = document.createElement("canvas");
+            tile.width = tile.height = 4;
+            tile.getContext("2d").drawImage(hangnail, 0, 0, 4, 4, 0, 0, 4, 4);
+            art = {
+              palm,
+              fingertip,
+              thumb,
+              innerFinger,
+              hangnail,
+              background: context.createPattern(tile, "repeat"),
+            };
+            setGuide();
+            window.midgeBitmapText.draw(sceneTitle.querySelector("canvas"), "불안해 하기");
+            sceneTitle.hidden = false;
+            status.textContent = "불안해 하기";
+            draw(0);
+            requestAnimationFrame(frame);
+          })
+          .catch(() => {
+            status.classList.remove("sr-only");
+            status.textContent = "장면 이미지를 불러오지 못했습니다.";
+          });
+      })();
+    </script>
+  </body>
+</html>

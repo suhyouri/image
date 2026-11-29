@@ -110,7 +110,7 @@
         padding: 1cqw 2.3cqw;
       }
       #subtitle-line {
-        height: 2.65cqw;
+        height: 3.515625cqw;
       }
       #loading {
         position: absolute;
@@ -175,16 +175,40 @@
       <p id="status" class="sr-only" role="status"></p>
       <p id="loading">카드를 불러오는 중…</p>
     </main>
+    <audio
+      id="card-slide"
+      src="./scenes/scene_06/effect-slide.wav"
+      preload="auto"
+    ></audio>
+    <audio
+      id="scene-music"
+      src="./scenes/scene_06/bg-loop.aac"
+      preload="auto"
+      loop
+    ></audio>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
     <script src="./assets/main/scene-session.js"></script>
     <script>
       "use strict";
 
+      const cardSlide = document.getElementById("card-slide");
+      const sceneMusic = document.getElementById("scene-music");
+      sceneMusic.volume = 0.45;
+
+      function syncMusic() {
+        if (document.hidden) sceneMusic.pause();
+        else if (sceneMusic.paused) sceneMusic.play().catch(() => {});
+      }
+      window.addEventListener("keydown", syncMusic);
+      window.addEventListener("click", syncMusic);
+      document.addEventListener("visibilitychange", syncMusic);
+      syncMusic();
+
       const cards = [
         {
           name: "1번 타워카드.",
-          file: "./assets/images/scene_06/scene_06_tower.png",
+          file: "./scenes/scene_06/scene_06_tower.png",
           crop: [346, 15, 330, 565],
           lines: [
             "지금까지 믿어왔던 치료 방법이나 기대가 무너질 수 있습니다.",
@@ -196,7 +220,7 @@
         },
         {
           name: "2번 세계카드.",
-          file: "./assets/images/scene_06/scene_06_theWorld.png",
+          file: "./scenes/scene_06/scene_06_theWorld.png",
           crop: [352, 10, 318, 572],
           lines: [
             "길고 힘들었던 시간이 마침내 끝을 향해 가고 있습니다.",
@@ -208,7 +232,7 @@
         },
         {
           name: "3번 완드10",
-          file: "./assets/images/scene_06/scene_06_tenOfwands.png",
+          file: "./scenes/scene_06/scene_06_tenOfwands.png",
           crop: [352, 10, 318, 572],
           lines: [
             "당신은 이미 오랫동안 무거운 짐을 짊어지고 있었습니다.",
@@ -229,12 +253,12 @@
       const subtitleLine = document.getElementById("subtitle-line");
       const status = document.getElementById("status");
       const loading = document.getElementById("loading");
-      const drawText = window.mayflyBitmapText.draw;
+      const drawText = window.midgeBitmapText.draw;
       const backCrop = [299, 0, 425, 600];
       const flipTime = matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0
         : 880;
-      const characterTime = 150;
+      const { characterDelayMs } = window.midgeBitmapText;
       const readingPause = 200;
       let phase = "loading";
       let selected = 0;
@@ -310,7 +334,7 @@
         const rows = [];
         let row = "";
         for (const word of sentence.split(" ")) {
-          if (row && row.length + word.length + 1 > 32) {
+          if (row && row.length + word.length + 1 > 24) {
             rows.push(row);
             row = word;
           } else {
@@ -341,20 +365,20 @@
             const elapsed = now - started;
             const visible = Math.min(
               length,
-              Math.floor(elapsed / characterTime),
+              Math.floor(elapsed / characterDelayMs),
             );
             if (visible !== rendered) {
               drawText(subtitleLine, line.slice(0, visible));
               rendered = visible;
               if (visible === length) status.textContent = line;
             }
-            if (elapsed < length * characterTime + readingPause) {
+            if (elapsed < length * characterDelayMs + readingPause) {
               requestAnimationFrame(type);
             } else if (index + 1 < reading.length) {
               showLine(index + 1);
             } else {
               phase = "finished";
-              window.mayflyScene.complete();
+              window.midgeScene.complete();
             }
           }
           requestAnimationFrame(type);
@@ -366,6 +390,8 @@
         if (phase !== "choice") return;
         const card = cards[selected];
         phase = "flipping";
+        cardSlide.currentTime = 0;
+        cardSlide.play().catch(() => {});
         choices.hidden = true;
         status.textContent = card.name;
         let started;
@@ -383,7 +409,9 @@
       }
 
       buttons.forEach((button, index) =>
-        button.addEventListener("click", () => select(index)),
+        button.addEventListener("click", () => {
+          if (phase === "choice") select(index);
+        }),
       );
       window.addEventListener("keydown", (event) => {
         if (
@@ -410,8 +438,8 @@
       }
 
       Promise.all([
-        loadImage("./assets/images/scene_06/scene_06.png"),
-        loadImage("./assets/images/scene_06/scene_06_cardBack.png"),
+        loadImage("./scenes/scene_06/scene_06.png"),
+        loadImage("./scenes/scene_06/scene_06_cardBack.png"),
         ...cards.map((card) => loadImage(card.file)),
       ])
         .then(([board, back, ...faces]) => {
@@ -425,12 +453,32 @@
           );
           context.imageSmoothingEnabled = false;
           context.drawImage(board, 0, 0);
-          phase = "choice";
+          phase = "intro";
           loading.hidden = true;
           choices.hidden = false;
+          buttons.forEach((button) => {
+            button.disabled = true;
+          });
           select(0);
+          status.textContent = choiceTitle.textContent;
           setTimeout(() => {
             choiceTitle.hidden = true;
+            phase = "controls";
+            subtitle.hidden = false;
+            subtitle.setAttribute("aria-label", "조작 안내");
+            const guide = "← ↑ 이동   → 결정";
+            drawText(subtitleLine, guide);
+            status.textContent = guide;
+            setTimeout(() => {
+              subtitle.hidden = true;
+              subtitle.setAttribute("aria-label", "카드 해설");
+              phase = "choice";
+              buttons.forEach((button) => {
+                button.disabled = false;
+              });
+              status.textContent =
+                document.getElementById("controls").textContent;
+            }, 4000);
           }, 1800);
         })
         .catch(() => {

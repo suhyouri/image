@@ -1,6 +1,7 @@
 html, body { width: 100%; height: 100%; margin: 0; background: #000; }
 .caption { position: absolute; left: 5%; right: 5%; bottom: 6%; display: grid; justify-items: center; gap: 8px; margin: 0; }
 .caption canvas { display: block; width: auto; height: min(26px, 2.8vw); image-rendering: pixelated; }
+#subtitles canvas { height: min(36px, 3.515625vw, 6dvh); }
 #chapter-title { inset: 0; place-content: center; }
 #chapter-title canvas { height: min(36px, 4vw); }
 [hidden] { display: none; }
