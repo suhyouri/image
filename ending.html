@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>엔딩 · This Midge</title>
@@ -29,6 +30,18 @@
         height: 3.515625cqw;
         transform: skewX(-12deg);
       }
+      #return-message {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        color: #fff;
+        text-align: center;
+      }
+      #return-message[hidden] {
+        display: none;
+      }
       #credit-screen {
         position: absolute;
         inset: 0;
@@ -44,7 +57,8 @@
         position: static;
         gap: calc(6 * 100cqw / 1024);
       }
-      #credits canvas {
+      #credits canvas,
+      #return-message canvas {
         --credits-font-size: 35; /* 1024 × 600 기준 글자 크기(px) */
         height: calc(var(--credits-font-size) * 100cqw / 1024);
       }
@@ -96,8 +110,15 @@
         }
       }
     </style>
-  </head>
-  <body>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+      <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-sound="off">
     <main id="ending-screen" aria-label="엔딩">
       <img id="letter" src="./scenes/ending/letter.png" alt="" hidden />
       <div id="subtitles" class="caption" role="status" hidden></div>
@@ -114,13 +135,17 @@
         </div>
         <section id="credits" class="caption" aria-label="크레딧"></section>
       </div>
+      <div id="return-message" class="caption" role="status" hidden></div>
     </main>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
     <script>
       const captionWidth = 24;
       const captionPauseMs = 500; // 500
-      const creditsPauseMs = 5000; // 5000
+      const creditsPauseMs = 5000;
+      const fadeOutMs = 5000;
+      const blackoutMs = 2000;
+      const returnMessageMs = 5000;
       const captions = [
         "이봐, 우리는 무조건, 100퍼센트 진다.",
         "자, 이걸 아는데도 기권하지 않고 링에 올라간다면",
@@ -145,6 +170,7 @@
       const subtitles = document.getElementById("subtitles");
       const credits = document.getElementById("credits");
       const creditScreen = document.getElementById("credit-screen");
+      const returnMessage = document.getElementById("return-message");
       const midge = document.getElementById("credit-midge");
       const leftWing = document.getElementById("credit-left-wing");
       const rightWing = document.getElementById("credit-right-wing");
@@ -220,8 +246,26 @@
         );
       }
 
-      async function playEnding() {
+      async function fadeOut(...elements) {
+        await Promise.all(elements.map((element) =>
+          element.animate(
+            [{ opacity: 1 }, { opacity: 0 }],
+            { duration: fadeOutMs, easing: "ease-in-out", fill: "forwards" },
+          ).finished,
+        ));
+        elements.forEach((element) => { element.hidden = true; });
+      }
+
+      let endingStarted = false;
+      async function prepareEnding() {
         letter.hidden = !(await letterReady);
+        subtitles.hidden = true;
+      }
+
+      async function playEnding() {
+        if (endingStarted) return;
+        endingStarted = true;
+        await prepareEnding();
         subtitles.hidden = false;
         for (const text of captions) {
           for (const line of wrapCaption(text)) {
@@ -230,17 +274,28 @@
           }
         }
 
-        subtitles.hidden = true;
-        letter.hidden = true;
+        await fadeOut(subtitles, letter);
+        await hold(blackoutMs);
         creditScreen.hidden = false;
         midge.focus({ preventScroll: true });
         await typeLines(credits, creditLines);
         await hold(creditsPauseMs);
+        await fadeOut(creditScreen);
+        pressedKeys.clear();
+        updateWings();
+        returnMessage.hidden = false;
+        await typeLines(returnMessage, ["처음으로 돌아갑니다."]);
+        await hold(returnMessageMs);
+        returnToIntro();
+      }
+
+      function returnToIntro() {
         if (window.parent !== window) {
-          window.parent.postMessage(
-            { type: "midge-chapter-transition-ended" },
-            origin,
-          );
+          // Let index restore its intro iframe without losing health or wheel input.
+          window.parent.postMessage({ type: "midge-chapter-transition-ended" }, origin);
+        } else {
+          // index hosts the intro and owns the controller connection.
+          window.location.replace(new URL("./index.html", location.href).href);
         }
       }
 
@@ -257,10 +312,12 @@
           playEnding();
         }
         window.addEventListener("message", start);
-        window.parent.postMessage(
+        // Prepare the letter before the parent fades this iframe in.
+        // Captions wait for the parent's fade-in-complete start message.
+        prepareEnding().then(() => window.parent.postMessage(
           { type: "midge-chapter-transition-ready" },
           origin,
-        );
+        ));
       }
     </script>
   </body>

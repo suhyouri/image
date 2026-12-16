@@ -1,15 +1,27 @@
 "use strict";
 // Paper coordinates are independent of screen size. The camera follows the insect.
 const paper = document.getElementById("paper");
-const WORLD = Object.freeze({ width: paper.offsetWidth, height: paper.offsetHeight });
+const WORLD = Object.freeze({
+  width: paper.offsetWidth,
+  height: paper.offsetHeight,
+});
 const ROTATION_SPEED = 60; // degrees per second
 const pressedKeys = new Set();
-const SPEED = 50; // pixels per second
+const SPEED = 80; // 50 pixels per second
 const ACCELERATION_TIME = 0.45; // seconds to build speed
 const COAST_TIME = 1.1; // larger values give a longer glide after release
 const TURN_ACCELERATION_TIME = 0.18;
 const TURN_COAST_TIME = 0.3;
 const viewport = document.getElementById("viewport");
+// Measure only when the viewport changes, never after frame-by-frame style writes.
+let viewportWidth = viewport.clientWidth;
+let viewportHeight = viewport.clientHeight;
+function measureViewport() {
+  viewportWidth = viewport.clientWidth;
+  viewportHeight = viewport.clientHeight;
+  render();
+}
+if (window.ResizeObserver) new ResizeObserver(measureViewport).observe(viewport);
 const midge = document.getElementById("midge");
 const trail = document.getElementById("flight-trail");
 const TRAIL_SPACING = 10; // paper pixels between marks
@@ -35,11 +47,17 @@ let lastTime = null;
 const ENDING_TRIGGER_INSET = 50;
 let endingExit = null;
 let respawning = false;
-function respawn(reason = 'time') {
-  if (respawning || window.midgeWorld.paused || document.hidden || window.midgeHome.waiting) return;
+function respawn(reason = "time") {
+  if (
+    respawning ||
+    window.midgeWorld.paused ||
+    document.hidden ||
+    window.midgeHome.waiting
+  )
+    return;
   respawning = true;
   pressedKeys.clear();
-  window.dispatchEvent(new CustomEvent('midge-death', {detail:{reason}}));
+  window.dispatchEvent(new CustomEvent("midge-death", { detail: { reason } }));
   window.midgeWorld.wrap(
     () => {
       flight.x = WORLD.width / 2;
@@ -53,12 +71,14 @@ function respawn(reason = 'time') {
     () => {
       respawning = false;
       if (window.midgeHome.waiting) return;
-      window.midgeLife.showRespawn(reason === 'overload' ? '몸이 속도를 견디지 못했다.' : undefined);
-      window.dispatchEvent(new Event('midge-respawn'));
+      window.midgeLife.showRespawn(
+        reason === "overload" ? "몸이 속도를 견디지 못했다." : undefined,
+      );
+      window.dispatchEvent(new Event("midge-respawn"));
     },
   );
 }
-window.addEventListener('midge-wheel-overload', () => respawn('overload'));
+window.addEventListener("midge-wheel-overload", () => respawn("overload"));
 function markTrail(dx, dy, heading, time) {
   const distance = Math.hypot(dx, dy);
   if (!distance) return;
@@ -93,8 +113,20 @@ function clearTrail() {
 }
 function cameraPosition() {
   return {
-    x: Math.max(0, Math.min(WORLD.width - viewport.clientWidth, flight.x - viewport.clientWidth / 2)),
-    y: Math.max(0, Math.min(WORLD.height - viewport.clientHeight, flight.y - viewport.clientHeight / 2)),
+    x: Math.max(
+      0,
+      Math.min(
+        WORLD.width - viewportWidth,
+        flight.x - viewportWidth / 2,
+      ),
+    ),
+    y: Math.max(
+      0,
+      Math.min(
+        WORLD.height - viewportHeight,
+        flight.y - viewportHeight / 2,
+      ),
+    ),
   };
 }
 function beginEndingExit(vx, vy) {
@@ -102,8 +134,8 @@ function beginEndingExit(vx, vy) {
   if (!speed || !window.midgeWorld.beginEndingExit()) return;
   const exitSpeed = Math.max(SPEED, speed);
   endingExit = {
-    vx: vx / speed * exitSpeed,
-    vy: vy / speed * exitSpeed,
+    vx: (vx / speed) * exitSpeed,
+    vy: (vy / speed) * exitSpeed,
     camera: cameraPosition(),
     finished: false,
   };
@@ -111,16 +143,24 @@ function beginEndingExit(vx, vy) {
   pressedKeys.clear();
 }
 function advanceEndingExit(dt, time) {
-  const dx = endingExit.vx * dt, dy = endingExit.vy * dt;
-  const heading = (flight.angle - 135) * Math.PI / 180;
+  const dx = endingExit.vx * dt,
+    dy = endingExit.vy * dt;
+  const heading = ((flight.angle - 135) * Math.PI) / 180;
   markTrail(dx, dy, heading, time);
-  flight.x += dx; flight.y += dy; flight.elapsed += dt;
-  flight.vx = endingExit.vx; flight.vy = endingExit.vy;
-  const radians = flight.angle * Math.PI / 180;
-  const halfSize = 32 * (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)));
-  const {x, y} = endingExit.camera;
-  const outside = flight.x + halfSize < x || flight.x - halfSize > x + viewport.clientWidth ||
-    flight.y + halfSize < y || flight.y - halfSize > y + viewport.clientHeight;
+  flight.x += dx;
+  flight.y += dy;
+  flight.elapsed += dt;
+  flight.vx = endingExit.vx;
+  flight.vy = endingExit.vy;
+  const radians = (flight.angle * Math.PI) / 180;
+  const halfSize =
+    32 * (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)));
+  const { x, y } = endingExit.camera;
+  const outside =
+    flight.x + halfSize < x ||
+    flight.x - halfSize > x + viewportWidth ||
+    flight.y + halfSize < y ||
+    flight.y - halfSize > y + viewportHeight;
   if (outside) {
     endingExit.finished = true;
     window.midgeWorld.reachEdge();
@@ -129,7 +169,7 @@ function advanceEndingExit(dt, time) {
 function render() {
   window.midgeLife.position(flight.x, flight.y);
   // Freeze the camera during the exit so the insect can leave the visible screen.
-  const {x: cameraX, y: cameraY} = endingExit?.camera ?? cameraPosition();
+  const { x: cameraX, y: cameraY } = endingExit?.camera ?? cameraPosition();
   paper.style.transform = `translate3d(${-cameraX}px, ${-cameraY}px, 0)`;
   midge.style.transform = `translate3d(${flight.x - 32}px, ${flight.y - 32}px, 0) rotate(${flight.angle}deg)`;
 }
@@ -137,6 +177,16 @@ function animate(time) {
   const elapsed = lastTime === null ? 0 : Math.max(0, (time - lastTime) / 1000);
   const dt = Math.min(elapsed, 0.05);
   lastTime = time;
+  if (window.midgeHome.waiting) {
+    // Intro/tutorial are rendered in home-frame. Keep input and health alive,
+    // but do not render or measure the obscured 8000px game world underneath.
+    // Only the requested entry transition runs while the home iframe owns the screen.
+    if (window.midgeWorld.transitioning)
+      window.midgeWorld.update(dt, flight.x, flight.y);
+    window.midgeHealth?.frame(time);
+    requestAnimationFrame(animate);
+    return;
+  }
   let wings = "idle";
   if (
     !document.hidden &&
@@ -145,8 +195,13 @@ function animate(time) {
   ) {
     respawn();
   }
-  if (endingExit && !endingExit.finished && !document.hidden &&
-      !window.midgeAdmin?.paused && !window.midgeHome?.waiting) {
+  if (
+    endingExit &&
+    !endingExit.finished &&
+    !document.hidden &&
+    !window.midgeAdmin?.paused &&
+    !window.midgeHome?.waiting
+  ) {
     wings = "both";
     advanceEndingExit(dt, time);
   } else if (!document.hidden && !window.midgeWorld.paused) {
@@ -165,7 +220,8 @@ function animate(time) {
         Number(pressedKeys.has("ArrowDown")) +
         wheels.right,
     );
-    const thrust = leftWheel * rightWheel > 0 ? (leftWheel + rightWheel) / 2 : 0;
+    const thrust =
+      leftWheel * rightWheel > 0 ? (leftWheel + rightWheel) / 2 : 0;
     const direction = thrust ? 0 : (rightWheel - leftWheel) / 2;
     if (leftWheel && rightWheel) wings = "both";
     else if (leftWheel) wings = "left";
@@ -202,7 +258,8 @@ function animate(time) {
     const crossLeft = flight.x <= ENDING_TRIGGER_INSET && dx < 0;
     const crossRight = flight.x >= WORLD.width - ENDING_TRIGGER_INSET && dx > 0;
     const crossTop = flight.y <= ENDING_TRIGGER_INSET && dy < 0;
-    const crossBottom = flight.y >= WORLD.height - ENDING_TRIGGER_INSET && dy > 0;
+    const crossBottom =
+      flight.y >= WORLD.height - ENDING_TRIGGER_INSET && dy > 0;
     if (crossLeft || crossRight || crossTop || crossBottom) {
       beginEndingExit(flight.vx + wind.x, flight.vy + wind.y);
     }
@@ -212,6 +269,7 @@ function animate(time) {
 
   fadeTrail(time);
   render();
+  window.midgeHealth?.frame(time);
   requestAnimationFrame(animate);
 }
 window.addEventListener("keydown", (event) => {
@@ -262,6 +320,6 @@ window.addEventListener("midge-home-state", () => {
     render();
   }
 });
-window.addEventListener("resize", render);
+window.addEventListener("resize", measureViewport);
 render();
 requestAnimationFrame(animate);

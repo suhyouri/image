@@ -4,11 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>이 미지 This Midge</title>
-    <link
-      rel="icon"
-      href="./scenes/shared/favicon.ico"
-      sizes="16x16 32x32 48x48"
-    />
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <style>
       body {
         margin: 0;
@@ -89,8 +85,19 @@
         white-space: nowrap;
       }
     </style>
-  </head>
-  <body>
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?v=scene-level2"></script>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-sound="off">
+    <audio id="page-music" src="./assets/audio/bg-index.wav" preload="auto" loop autoplay></audio>
+    <script src="./assets/main/page-music.js"></script>
     <main>
       <h1>
         <span class="sr-only">이 미지 this midge </span>

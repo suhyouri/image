@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>불안해 하기 · This Midge</title>
@@ -39,9 +41,40 @@
         top: 24px;
         left: 24px;
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #wheel-controller { color: #fff; }
     </style>
-  </head>
-  <body>
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
     <div id="display-frame">
       <main id="screen" tabindex="-1" aria-label="손톱 거스러미 떼기">
         <canvas id="stage" width="1024" height="600"></canvas>
@@ -53,6 +86,7 @@
           <canvas aria-hidden="true"></canvas>
         </div>
         <p id="status" class="sr-only" role="status"></p>
+        <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
       </main>
     </div>
     <audio id="scene-music" src="./scenes/scene_12/bg-clock.wav" preload="auto" loop></audio>
@@ -84,7 +118,7 @@
         const keys = new Set();
         let running = standalone;
         const sceneMusic = document.getElementById("scene-music");
-        sceneMusic.volume = 0.45;
+        window.addEventListener("midge-audio-input", syncMusic);
         function syncMusic() {
           if (!running || document.hidden) sceneMusic.pause();
           else if (sceneMusic.paused) sceneMusic.play().catch(() => {});
@@ -153,7 +187,7 @@
         const grasp = { x: -156, y: 41 };
 
         function setGuide() {
-          const lines = ["← ↓ 왼쪽으로 이동", "↑ → 오른쪽으로 이동"];
+          const lines = ["오른손: 좌우"];
           guide.replaceChildren(...lines.map(text => {
             const canvas = document.createElement("canvas");
             canvas.setAttribute("aria-hidden", "true");
@@ -173,7 +207,7 @@
             introComplete = true;
             keys.clear();
             wheel = { left: 0, right: 0, receivedAt: -Infinity };
-            status.textContent = "← ↓ 왼쪽으로 이동. ↑ → 오른쪽으로 이동.";
+            status.textContent = "오른손: 좌우. 바깥으로 돌리면 오른쪽, 안쪽으로 돌리면 왼쪽.";
           }
         }
 
@@ -185,6 +219,25 @@
             playSound = window.midgeCreateSceneSound(audio);
           }
           if (audio.state !== "running") audio.resume().catch(() => {});
+        }
+
+        async function playSnapSound() {
+          unlockAudio();
+          if (!audio) {
+            if (!standalone) {
+              window.parent.postMessage(
+                { type: "midge-scene-sound", kind: "snap" },
+                origin === "null" ? "*" : origin,
+              );
+            }
+            return;
+          }
+          try {
+            if (audio.state !== "running") await audio.resume();
+            await playSound("snap");
+          } catch (error) {
+            console.warn("손톱 효과음 재생 실패", error);
+          }
         }
 
         function showEnding() {
@@ -214,13 +267,7 @@
           pointer = null;
           guide.hidden = true;
           status.textContent = "거스러미가 떨어졌습니다.";
-          if (audio?.state === "running") playSound("snap");
-          else if (!standalone) {
-            window.parent.postMessage(
-              { type: "midge-scene-sound", kind: "snap" },
-              origin === "null" ? "*" : origin,
-            );
-          }
+          playSnapSound();
           if (snapCount >= 5) showEnding();
         }
 
@@ -425,14 +472,17 @@
               const leftKey = Number(keys.has("ArrowLeft") || keys.has("ArrowDown"));
               const left = Math.max(
                 leftKey,
-                hasWheel ? Math.abs(wheel.left) : 0,
+                hasWheel ? Math.max(0, -wheel.right) : 0,
               );
-              const up = Number(keys.has("ArrowUp") || keys.has("ArrowRight"));
+              const up = Math.max(
+                Number(keys.has("ArrowUp") || keys.has("ArrowRight")),
+                hasWheel ? Math.max(0, wheel.right) : 0,
+              );
               if (!pointer && !queuedPull) {
                 targetApproach = clamp(targetApproach + (left - up) * dt * 2.1);
                 const pull =
                   !up && approach === 1
-                    ? Math.max(leftKey, hasWheel ? Math.abs(wheel.right) : 0)
+                    ? left
                     : 0;
                 targetStretch = clamp(
                   targetStretch + (pull ? pull * 1.7 : up ? -2.1 : -0.7) * dt,
@@ -531,10 +581,13 @@
           keys.add(event.key);
         });
         window.addEventListener("keyup", (event) => keys.delete(event.key));
-        window.addEventListener("blur", () => keys.clear());
+        window.addEventListener("blur", () => {
+          keys.clear();
+          pointer = null;
+          wheel = { left: 0, right: 0, receivedAt: -Infinity };
+        });
         window.addEventListener("message", (event) => {
           if (
-            standalone ||
             event.source !== window.parent ||
             event.origin !== origin
           )
@@ -553,8 +606,10 @@
               [left, right].every(
                 (value) => Number.isFinite(value) && Math.abs(value) <= 1,
               )
-            )
-              wheel = { left, right, receivedAt: performance.now() };
+            ) {
+              wheel = { left: 0, right, receivedAt: performance.now() };
+              if (right !== 0 && !document.hidden) unlockAudio();
+            }
           }
         });
         document.addEventListener("visibilitychange", () => {
@@ -587,6 +642,7 @@
             window.midgeBitmapText.draw(sceneTitle.querySelector("canvas"), "불안해 하기");
             sceneTitle.hidden = false;
             status.textContent = "불안해 하기";
+          window.midgeSceneHealth?.ready();
             draw(0);
             requestAnimationFrame(frame);
           })
@@ -596,5 +652,7 @@
           });
       })();
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=scene-focus1"></script>
   </body>
 </html>

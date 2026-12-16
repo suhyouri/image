@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>소원탑 쌓기 · This Midge</title>
@@ -231,10 +233,41 @@
       [hidden] {
         display: none !important;
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #wheel-controller { color: #fff; }
     </style>
-  </head>
-  <body>
-    <main aria-label="소원탑 쌓기" aria-describedby="instructions">
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
+    <main id="screen" aria-label="소원탑 쌓기" aria-describedby="instructions">
       <canvas id="stage" width="1024" height="600" aria-hidden="true"></canvas>
       <h1 id="title" aria-label="소원탑 쌓기" hidden>
         <canvas aria-hidden="true"></canvas>
@@ -286,6 +319,7 @@
       </p>
       <p id="status" class="sr-only" role="status"></p>
       <p id="loading" role="status">장면을 불러오는 중…</p>
+      <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
     </main>
     <audio
       id="scene-music"
@@ -565,6 +599,9 @@
       ];
       const stack = [];
       let phase = "loading";
+      const wheelActionDegrees = 30;
+      let wheelAt = -Infinity, wheelSequence = null, wheelPhase = null;
+      let wheelLeftAngle = null, wheelRightAngle = null;
       let introBackground;
       let gameBackground;
       let stones;
@@ -579,7 +616,7 @@
       let wallTop = groundY - 900;
       let running = true;
       const sceneMusic = document.getElementById("scene-music");
-      sceneMusic.volume = 0.45;
+      window.addEventListener("midge-audio-input", syncMusic);
       function syncMusic() {
         if (document.hidden || !running) sceneMusic.pause();
         else if (sceneMusic.paused) sceneMusic.play().catch(() => {});
@@ -593,13 +630,11 @@
       );
       Composite.add(engine.world, sideWalls);
 
-      const tumbleSound = new Audio("./scenes/scene_09/effect-tumble.wav");
-      tumbleSound.volume = 0.5;
+      const tumbleSound = window.midgeSound.audio("./scenes/scene_09/effect-tumble.wav");
       const stoneSounds = Array.from(
         { length: 4 },
-        (_, index) => new Audio(`./scenes/scene_09/s-0${index}.aac`),
+        (_, index) => window.midgeSound.audio(`./scenes/scene_09/s-0${index}.flac`),
       );
-      for (const sound of stoneSounds) sound.volume = 0.5;
 
       function playStoneSound() {
         const sound =
@@ -903,8 +938,8 @@
         writeCaption(
           hint,
           stack.length >= 3
-            ? "← ↑ 돌 바꾸기\n→ 선택\n↓ 소원 빌기"
-            : "← ↑ 돌 바꾸기\n→ 선택",
+            ? "왼손: 돌 바꾸기\n오른손: 결정\n↓ 소원 빌기"
+            : "왼손: 돌 바꾸기\n오른손: 결정",
         );
         drawPlacement();
       }
@@ -1254,9 +1289,9 @@
         directionPress = null;
         if (phase === "choosing") {
           phase = "positioning";
-          writeCaption(hint, "← ↑ 짧게: 이동\n← ↑ 길게: 회전\n→ 놓기");
+          writeCaption(hint, "왼손: 회전\n오른손: 결정");
           status.textContent =
-            "돌을 선택했습니다. 돌을 회전한 뒤 오른쪽 방향키로 놓으세요.";
+            "돌을 선택했습니다. 왼손으로 회전한 뒤 오른손을 오른쪽으로 30도 돌려 놓으세요.";
         } else if (phase === "positioning") {
           place();
         } else if (phase === "wish-choice") {
@@ -1320,19 +1355,55 @@
         if (document.hidden) directionPress = null;
       });
       window.addEventListener("message", (event) => {
-        const parentOrigin =
-          location.protocol === "file:" ? "null" : location.origin;
-        if (
-          window.parent !== window &&
-          event.source === window.parent &&
-          event.origin === parentOrigin &&
-          event.data?.type === "midge-mini-state"
-        ) {
-          running = event.data.running === true;
+        if (event.source !== parent || event.origin !== location.origin) return;
+        const input = event.data;
+        if (input?.type === "midge-mini-state") {
+          running = input.running === true;
           syncMusic();
+          wheelAt = -Infinity;
           if (!running) directionPress = null;
+          return;
+        }
+        if (input?.type !== "midge-wheel-input" || !running || document.hidden) return;
+        const { leftDegrees, rightDegrees, angleSequence } = input;
+        if (!["choosing", "positioning", "wish-choice"].includes(phase) ||
+            ![leftDegrees, rightDegrees].every(Number.isFinite)) {
+          wheelAt = -Infinity;
+          return;
+        }
+        const continuous = performance.now() - wheelAt <= 160 &&
+          wheelSequence === angleSequence && wheelPhase === phase;
+        wheelAt = performance.now();
+        wheelSequence = angleSequence;
+        wheelPhase = phase;
+        if (!continuous) {
+          wheelLeftAngle = leftDegrees;
+          wheelRightAngle = rightDegrees;
+          return;
+        }
+        const delta = leftDegrees - wheelLeftAngle;
+        if (phase === "positioning") {
+          angle = (angle + delta * Math.PI / 180) % (2 * Math.PI);
+          wheelLeftAngle = leftDegrees;
+          if (delta) drawPlacement();
+        } else {
+          const steps = Math.floor((Math.abs(delta) + 1e-8) / wheelActionDegrees);
+          if (steps) {
+            if (phase === "choosing") {
+              for (let i = 0; i < steps; i++) tapDirection(Math.sign(delta));
+            } else highlightReplay(delta > 0 ? 0 : 1);
+            wheelLeftAngle += Math.sign(delta) * steps * wheelActionDegrees;
+          }
+        }
+        wheelRightAngle = Math.min(wheelRightAngle, rightDegrees);
+        if (rightDegrees - wheelRightAngle >= wheelActionDegrees - 1e-8) {
+          wheelRightAngle = rightDegrees;
+          select();
         }
       });
+      function clearWheelInput() { wheelAt = -Infinity; }
+      window.addEventListener("blur", clearWheelInput);
+      document.addEventListener("visibilitychange", clearWheelInput);
 
       Promise.all([
         loadImage("pray.png"),
@@ -1348,10 +1419,13 @@
           writeCaption(title, "소원탑 쌓기");
           title.hidden = false;
           animate(introDurationMs, null, startGame);
+          window.midgeSceneHealth?.ready();
         })
         .catch(() => {
           loading.textContent = "장면 이미지를 불러올 수 없어요.";
         });
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=scene-focus1"></script>
   </body>
 </html>

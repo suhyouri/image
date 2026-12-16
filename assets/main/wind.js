@@ -4,6 +4,8 @@ window.midgeWind = (() => {
   const button = document.getElementById('wind-connect');
   const panel = document.getElementById('wind-panel');
   const status = document.getElementById('wind-status');
+  if (document.body.dataset.wind === 'off') panel.hidden = true;
+
   function label(text) {
     button.setAttribute('aria-label', text);
     button.title = text;
@@ -65,7 +67,7 @@ window.midgeWind = (() => {
       pending = false; button.disabled = false;
     }
   }
-  button.addEventListener('click', () => {
+  function requestWind() {
     if(pending)return;
     if(location){refresh();return;}
     if(!navigator.geolocation){useDefault('위치 API 없음');return;}
@@ -82,7 +84,15 @@ window.midgeWind = (() => {
       },error=>failed(`위치 조회 실패 (코드 ${error?.code??'unknown'})`),
       {enableHighAccuracy:false,timeout:12000,maximumAge:REFRESH});
     } catch {failed('위치 요청 실패');}
-  });
+  }
+  button.addEventListener('click', requestWind);
+  let automaticRequestStarted = false;
+  function start() {
+    if (automaticRequestStarted || location || pending) return;
+    automaticRequestStarted = true;
+    useDefault('위치 확인 중');
+    requestWind();
+  }
   try {
     const saved=JSON.parse(localStorage.getItem(LOCATION_KEY));
     if(validLocation(saved))connect(saved);
@@ -92,6 +102,7 @@ window.midgeWind = (() => {
     if(!document.hidden&&location&&Date.now()-lastSuccess>=REFRESH)refresh();
   });
   return {
+    start,
     vector,
     update(dt) {
       if(lastSuccess&&!usingDefault&&Date.now()-lastSuccess>MAX_AGE)useDefault('바람 정보 만료');

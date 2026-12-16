@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>타로카드 리딩 · This Midge</title>
@@ -133,10 +135,41 @@
       [hidden] {
         display: none !important;
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #wheel-controller { color: #fff; }
     </style>
-  </head>
-  <body>
-    <main aria-label="타로카드 리딩" aria-describedby="controls">
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
+    <main id="screen" aria-label="타로카드 리딩" aria-describedby="controls">
       <canvas id="stage" width="1024" height="600" aria-hidden="true"></canvas>
       <section id="choice-panel" aria-label="카드 선택" hidden>
         <button
@@ -169,11 +202,13 @@
         <canvas id="subtitle-line" aria-hidden="true"></canvas>
       </section>
       <p id="controls" class="sr-only">
-        왼쪽 방향키는 왼쪽 카드로, 위 방향키는 오른쪽 카드로 이동합니다. 오른쪽
-        방향키나 Enter로 선택한 카드를 펼칩니다.
+        왼손 핸들을 바깥으로 30도 돌리면 오른쪽 카드로, 안쪽으로 30도 돌리면
+        왼쪽 카드로 이동합니다. 오른손 핸들을 오른쪽으로 30도 돌리면 결정합니다.
+        왼쪽·위 방향키로 선택하고 오른쪽 방향키나 Enter로 결정할 수도 있습니다.
       </p>
       <p id="status" class="sr-only" role="status"></p>
       <p id="loading">카드를 불러오는 중…</p>
+      <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
     </main>
     <audio
       id="card-slide"
@@ -182,7 +217,7 @@
     ></audio>
     <audio
       id="scene-music"
-      src="./scenes/scene_06/bg-loop.aac"
+      src="./scenes/scene_06/bg-loop.flac"
       preload="auto"
       loop
     ></audio>
@@ -194,8 +229,8 @@
 
       const cardSlide = document.getElementById("card-slide");
       const sceneMusic = document.getElementById("scene-music");
-      sceneMusic.volume = 0.45;
 
+      window.addEventListener("midge-audio-input", syncMusic);
       function syncMusic() {
         if (document.hidden) sceneMusic.pause();
         else if (sceneMusic.paused) sceneMusic.play().catch(() => {});
@@ -262,6 +297,11 @@
       const readingPause = 200;
       let phase = "loading";
       let selected = 0;
+      const wheelActionDegrees = 30;
+      let sceneRunning = true;
+      let wheelTime = -Infinity, wheelSequence = null;
+      let selectionStart = null, confirmStart = null;
+
       let cardBack;
 
       function select(index) {
@@ -430,6 +470,40 @@
         }
       });
 
+      window.addEventListener("message", (event) => {
+        if (event.source !== parent || event.origin !== location.origin) return;
+        const input = event.data;
+        if (input?.type === "midge-mini-state") {
+          sceneRunning = input.running === true;
+          wheelTime = -Infinity;
+          return;
+        }
+        if (input?.type !== "midge-wheel-input" || !sceneRunning || document.hidden) return;
+        const { leftDegrees, rightDegrees, angleSequence } = input;
+        if (phase !== "choice" || ![leftDegrees, rightDegrees].every(Number.isFinite)) {
+          wheelTime = -Infinity;
+          return;
+        }
+        const continuous = performance.now() - wheelTime <= 160 && wheelSequence === angleSequence;
+        wheelTime = performance.now();
+        wheelSequence = angleSequence;
+        if (!continuous) {
+          selectionStart = leftDegrees;
+          confirmStart = rightDegrees;
+          return;
+        }
+        const delta = leftDegrees - selectionStart;
+        if (Math.abs(delta) >= wheelActionDegrees - 1e-8) {
+          select(selected + Math.sign(delta));
+          selectionStart = leftDegrees;
+        }
+        confirmStart = Math.min(confirmStart, rightDegrees);
+        if (rightDegrees - confirmStart >= wheelActionDegrees - 1e-8) revealCard();
+      });
+      function clearWheelInput() { wheelTime = -Infinity; }
+      window.addEventListener("blur", clearWheelInput);
+      document.addEventListener("visibilitychange", clearWheelInput);
+
       async function loadImage(path) {
         const image = new Image();
         image.src = path;
@@ -461,12 +535,13 @@
           });
           select(0);
           status.textContent = choiceTitle.textContent;
+          window.midgeSceneHealth?.ready();
           setTimeout(() => {
             choiceTitle.hidden = true;
             phase = "controls";
             subtitle.hidden = false;
             subtitle.setAttribute("aria-label", "조작 안내");
-            const guide = "← ↑ 이동   → 결정";
+            const guide = "왼손: 선택   오른손: 결정";
             drawText(subtitleLine, guide);
             status.textContent = guide;
             setTimeout(() => {
@@ -485,5 +560,7 @@
           loading.textContent = "카드 이미지를 불러올 수 없어요.";
         });
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=choice-left20"></script>
   </body>
 </html>

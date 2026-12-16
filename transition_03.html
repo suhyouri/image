@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>비행 Flight · This Midge</title>
@@ -52,18 +53,33 @@
         image-rendering: auto;
       }
     </style>
-  </head>
-  <body>
-    <img
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?v=scene-level2"></script>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-sound="off">
+    <audio id="page-music" src="./assets/audio/bg-tran-03.wav" preload="auto" loop></audio>
+    <script src="./assets/main/page-music.js"></script>
+    <video
       id="background"
-      src="./scenes/transition_03/transition_03_flight.gif"
-      alt=""
-    />
+      src="./scenes/transition_03/transition_03_flight.mp4"
+      preload="auto"
+      muted
+      playsinline
+      loop
+      aria-hidden="true"
+    ></video>
     <div id="subtitles" class="caption" role="status" hidden></div>
     <h1 id="chapter-title" class="caption" hidden></h1>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js?v=bitmap-only4"></script>
-    <script src="./assets/main/chapter-captions.js?v=movie-intro6"></script>
+    <script src="./assets/main/chapter-captions.js?v=intro-hold5"></script>
     <script>
       // transition_03 하단 자막 전용 설정. 다른 장면의 폰트에는 적용되지 않습니다.
       // 화면 표시 크기는 위의 #subtitles canvas { height: ... }에서 조절합니다.
@@ -176,16 +192,27 @@
         padding: 12,
       };
       const titleRenderer = createMovieTextRenderer(titleStyle);
+      window.addEventListener("pagehide", () => document.getElementById("background").pause(), {once:true});
       const movieFontReady = document.fonts.load(subtitleStyle.font);
       movieFontReady.then(() =>
         window.midgeChapterCaptions({
+          music: window.midgePageMusic,
           subtitleRenderer,
           introRenderer: titleRenderer,
           introTitle: "비행 Flight",
-        typeIntroTitle: false,
+          typeIntroTitle: false,
+          introTitleHoldMs: 5000,
+          async beforeIntro() {
+            const movie = document.getElementById("background");
+            movie.playbackRate = 1;
+            movie.currentTime = 0;
+            await movie.play();
+          },
           endingTitle: "4단계: 이것이 정상의 상태라면?",
           beforeEnding() {
-            document.getElementById("background").hidden = true;
+            const movie = document.getElementById("background");
+            movie.pause();
+            movie.hidden = true;
           },
           captions: [
             "작은 날벌레의 종류 중 하나인\n하루살이는 바람의 영향을 받으며 비행한다.",

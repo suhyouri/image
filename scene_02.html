@@ -1,6 +1,12 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>병원 · This Midge</title>
@@ -31,6 +37,7 @@
         position: absolute;
         inset: auto 4.6875% 7.6667% 7.03125%;
         display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       #choices[hidden] {
         display: none;
@@ -38,10 +45,10 @@
       #choices button {
         position: relative;
         width: 100%;
-        aspect-ratio: 904 / 44;
+        aspect-ratio: 452 / 44;
         display: flex;
         align-items: center;
-        padding: 0 0 0 3.0973%;
+        padding: 0 0 0 6.1946%;
         background: transparent;
         border: 0;
         cursor: pointer;
@@ -50,7 +57,7 @@
         content: "";
         position: absolute;
         left: 0;
-        width: 1.7699%;
+        width: 3.5398%;
         height: 54.545%;
         background: #fff;
         clip-path: polygon(
@@ -78,7 +85,7 @@
       }
       #choices canvas {
         display: block;
-        width: 12.3288%;
+        width: 24.6576%;
         height: auto;
         image-rendering: pixelated;
         pointer-events: none;
@@ -105,16 +112,62 @@
       #error[hidden] {
         display: none;
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #enable-audio {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        z-index: 3;
+      }
+      #wheel-controller {
+        color: #fff;
+      }
     </style>
-  </head>
-  <body>
-    <main aria-label="병원 미니게임" aria-describedby="controls">
-      <canvas id="scene" width="1024" height="600" aria-hidden="true"></canvas>
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene converstion="on" data-sound="off">
+    <main id="screen" aria-label="병원 미니게임" aria-describedby="controls">
+      <canvas
+        tabindex="-1"
+        id="scene"
+        width="1024"
+        height="600"
+        aria-hidden="true"
+      ></canvas>
       <p class="sr-only" id="controls">
-        왼쪽과 오른쪽 방향키를 함께 누르고 있으면 자막이 진행됩니다. 위 또는
-        아래 방향키를 누르면 되감습니다. 선택 화면에서는 왼쪽 또는 위 방향키로
-        항목을 바꾸고 오른쪽 방향키로 확정합니다. 숨겨진 대사가 있는 문장만
-        되감을 수 있습니다.
+        두 핸들을 바깥으로 돌리면 대사를 듣고, 안쪽으로 돌리면 현재 대사를
+        되감습니다. 선택 화면에서는 왼쪽 핸들을 바깥으로 돌려 예, 안쪽으로 돌려
+        아니오를 고르고 오른쪽 핸들을 오른쪽으로 30도 이상 돌려 확정합니다.
+        방향키는 ←와 →로 듣기, ↑ 또는 ↓로 숨은 대사 되감기, ← 또는 ↑로 선택, →로
+        확정합니다.
       </p>
       <p class="sr-only" id="status" role="status"></p>
       <div id="choices" aria-label="대답" hidden>
@@ -129,12 +182,44 @@
         병원 장면 이미지를 열 수 없어요. scenes 폴더에 PNG 파일이 있는지 확인해
         주세요.
       </p>
+      <button
+        id="wheel-settings-button"
+        type="button"
+        aria-controls="wheel-controller"
+        hidden
+      >
+        핸들 연결
+      </button>
+      <!-- <button id="enable-audio" type="button" hidden>소리 켜기</button> -->
     </main>
-    <audio id="result-yes" src="./scenes/scene_02/fail-01.wav" preload="auto"></audio>
-    <audio id="result-no" src="./scenes/scene_02/fail-02.mp3" preload="auto"></audio>
-    <audio id="scene-music" src="./scenes/scene_02/doctor_empty_reassurance_8bit.wav" autoplay loop></audio>
-    <audio id="babble-forward" src="./scenes/scene_02/dialogue_babble_low.wav" preload="auto" loop></audio>
-    <audio id="babble-reverse" src="./scenes/scene_02/dialogue_babble_low_reverse.wav" preload="auto" loop></audio>
+    <audio
+      id="result-yes"
+      src="./scenes/scene_02/fail-01.wav"
+      preload="auto"
+    ></audio>
+    <audio
+      id="result-no"
+      src="./scenes/scene_02/fail-02.flac"
+      preload="auto"
+    ></audio>
+    <audio
+      id="scene-music"
+      src="./scenes/scene_02/doctor_empty_reassurance_8bit.wav"
+      autoplay
+      loop
+    ></audio>
+    <audio
+      id="babble-forward"
+      src="./scenes/scene_02/dialogue_babble_low.wav"
+      preload="auto"
+      loop
+    ></audio>
+    <audio
+      id="babble-reverse"
+      src="./scenes/scene_02/dialogue_babble_low_reverse.wav"
+      preload="auto"
+      loop
+    ></audio>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
     <script src="./assets/main/scene-session.js"></script>
@@ -224,7 +309,7 @@
       const hospitalScript = buildHospitalScript();
       const dialogue = hospitalScript.map((entry) => entry.text);
       const hospitalTitle = "병원";
-      const hint = "←+→ 듣기   ↑ ↓ 되감기";
+      const hint = "양손 바깥: 듣기   안쪽: 되감기";
       const answers = ["예", "아니오"];
       // 18 × 18 glyphs from the game's Bitsy Unicode Asian bitmap font.
       /*
@@ -694,9 +779,39 @@ SOFTWARE.
       };
       const images = {};
       const keys = new Set();
+      let leftWheel = 0,
+        rightWheel = 0,
+        wheelTime = -Infinity;
+      let sceneRunning = true;
+      const confirmDegrees = 30;
+      const selectionDegrees = 30;
+      let leftDegrees = null,
+        selectionStart = null;
+      let rightDegrees = null,
+        angleSequence = null,
+        confirmStart = null;
+      let waitForRightStop = false;
+      const wheelFresh = () => performance.now() - wheelTime <= 160;
+      function forwardInput() {
+        return (
+          (wheelFresh() && leftWheel > 0 && rightWheel > 0) ||
+          (keys.has("ArrowLeft") && keys.has("ArrowRight"))
+        );
+      }
+      function rewindInput() {
+        return (
+          canRewind(line) &&
+          ((wheelFresh() && leftWheel < 0 && rightWheel < 0) ||
+            keys.has("ArrowUp") ||
+            keys.has("ArrowDown"))
+        );
+      }
       const introTime = 5000;
       const transitionTime = 720;
+      const choiceGuideTime = 4000;
+      const choiceGuide = ["왼손: ← →", "오른손: 결정"];
       const readingTime = 850;
+      const subtitleScale = 2;
       const { characterDelayMs } = window.midgeBitmapText;
       let phase = "hospital";
       let line = 0;
@@ -756,7 +871,7 @@ SOFTWARE.
         const background =
           phase === "transition"
             ? hospitalScript[line + 1].image
-            : phase === "dialogue" || phase === "choice"
+            : ["dialogue", "choiceGuide", "choice"].includes(phase)
               ? "doctor"
               : phase;
         ctx.drawImage(images[background], 0, 0);
@@ -767,16 +882,26 @@ SOFTWARE.
           bitmap(ctx, hospitalTitle, 440, 264, 4, "#fff");
         }
 
-        if (phase === "dialogue" || phase === "choice") {
+        if (phase === "choice") {
+          ctx.fillStyle = "#10232c";
+          ctx.fillRect(48, 504, 928, 66);
+        }
+        if (phase === "choiceGuide") {
+          ctx.fillStyle = "#10232c";
+          ctx.fillRect(48, 504, 928, 66);
+          choiceGuide.forEach((text, i) =>
+            bitmap(ctx, text, 100 + i * 452, 516, subtitleScale, "#fff"),
+          );
+        }
+        if (phase === "dialogue") {
           const rows = subtitleRows[line];
           const visibleRow = rows.findLast((row) => length > row.start);
           const bottom = 570;
-          const optionSpace = phase === "choice" ? 104 : 0;
-          const top = bottom - 42 - 24 - optionSpace;
+          const top = bottom - 42 - 24;
           ctx.fillStyle = "#10232c";
           ctx.fillRect(48, top, 928, bottom - top);
           if (length === 0 && initialHint && line === 0) {
-            bitmap(ctx, hint, 72, top + 16, 1, "#c5eef6");
+            bitmap(ctx, hint, 72, top + 12, subtitleScale, "#c5eef6");
           } else if (visibleRow) {
             const { start, end } = visibleRow;
             bitmap(
@@ -784,7 +909,7 @@ SOFTWARE.
               dialogue[line].slice(start, Math.min(end, length)),
               72,
               top + 12,
-              2,
+              subtitleScale,
               "#fff",
             );
           }
@@ -792,6 +917,11 @@ SOFTWARE.
       }
 
       function changePhase(next) {
+        if (next === "choice") {
+          waitForRightStop = wheelFresh() && rightWheel > 0;
+          confirmStart = wheelFresh() ? rightDegrees : null;
+          selectionStart = wheelFresh() ? leftDegrees : null;
+        }
         phase = next;
         phaseTime = 0;
         choices.hidden = next !== "choice";
@@ -804,16 +934,23 @@ SOFTWARE.
         );
       }
 
+      const resultSoundGain = 2; // 예·아니오 엔딩 소리: 2배 (+6dB)
+
       function choose(index) {
         if (phase !== "choice" || index < 0) return;
         changePhase(index === 0 ? "yes" : "no");
         sceneMusic.pause();
         status.textContent = answers[index];
         const sound = document.getElementById("result-" + phase);
-        sound.play().then(() => {
-          const duration = Number.isFinite(sound.duration) ? sound.duration * 1000 : 0;
-          window.midgeScene.complete(Math.max(2000, Math.ceil(duration)));
-        }, () => window.midgeScene.complete(2000));
+        window.midgeSound.playEffect(sound, resultSoundGain).then(
+          () => {
+            const duration = Number.isFinite(sound.duration)
+              ? sound.duration * 1000
+              : 0;
+            window.midgeScene.complete(Math.max(2000, Math.ceil(duration)));
+          },
+          () => window.midgeScene.complete(2000),
+        );
       }
 
       function update(dt) {
@@ -821,17 +958,21 @@ SOFTWARE.
         if (phase === "hospital" && phaseTime >= introTime) {
           changePhase("dialogue");
           status.textContent =
-            "왼쪽과 오른쪽 방향키를 함께 누르면 의사의 자막이 진행돼요.";
+            "두 핸들을 바깥으로 돌리면 의사의 대사가 진행돼요.";
         } else if (phase === "transition" && phaseTime >= transitionTime) {
           line++;
           revealed = reading = 0;
           changePhase("dialogue");
         }
+        if (phase === "choiceGuide" && phaseTime >= choiceGuideTime) {
+          selectAnswer(0);
+          changePhase("choice");
+          status.textContent = "대답을 고르세요. 예가 선택됐어요.";
+        }
         if (phase !== "dialogue") return;
 
-        const rewind =
-          canRewind(line) && (keys.has("ArrowUp") || keys.has("ArrowDown"));
-        const forward = keys.has("ArrowLeft") && keys.has("ArrowRight");
+        const rewind = rewindInput();
+        const forward = forwardInput();
         const length = dialogue[line].length;
         const amount = dt / characterDelayMs;
         if (!rewind) rewindEggLine = -1;
@@ -853,10 +994,8 @@ SOFTWARE.
           reading += dt;
           if (reading < readingTime) return;
           if (line === dialogue.length - 1) {
-            selectAnswer(0);
-            changePhase("choice");
-            status.textContent =
-              "예가 선택됐어요. 왼쪽 또는 위 방향키로 바꾸고 오른쪽 방향키로 확정하세요.";
+            changePhase("choiceGuide");
+            status.textContent = choiceGuide.join(". ");
           } else if (hospitalScript[line + 1].visit) {
             const visitLabels = {
               oneDay: "하루 뒤",
@@ -876,11 +1015,19 @@ SOFTWARE.
       }
 
       const sceneMusic = document.getElementById("scene-music");
-      sceneMusic.volume = 0.35;
+      window.addEventListener("midge-audio-input", resumeMusic);
       function resumeMusic() {
         if (phase === "yes" || phase === "no") return;
-        if (sceneMusic.paused) sceneMusic.play().catch(() => {});
+        if (sceneMusic.paused)
+          sceneMusic.play().catch((error) => {
+            if (error.name === "NotAllowedError" && enableAudio) enableAudio.hidden = false;
+          });
       }
+      const enableAudio = document.getElementById("enable-audio");
+      sceneMusic.addEventListener("playing", () => {
+        if (enableAudio) enableAudio.hidden = true;
+      });
+      resumeMusic();
       window.addEventListener("keydown", resumeMusic);
       window.addEventListener("click", resumeMusic);
 
@@ -890,10 +1037,10 @@ SOFTWARE.
 
       function syncBabble() {
         let next = null;
-        if (phase === "dialogue" && !document.hidden) {
-          if (canRewind(line) && (keys.has("ArrowUp") || keys.has("ArrowDown"))) {
+        if (phase === "dialogue" && sceneRunning && !document.hidden) {
+          if (rewindInput()) {
             if (revealed > 0) next = reverseBabble;
-          } else if (revealed < dialogue[line].length && keys.has("ArrowLeft") && keys.has("ArrowRight")) {
+          } else if (revealed < dialogue[line].length && forwardInput()) {
             next = forwardBabble;
           }
         }
@@ -902,13 +1049,80 @@ SOFTWARE.
         activeBabble = next;
         if (!next) return;
         if (Number.isFinite(next.duration) && next.duration > 0) {
-          const offset = (revealed * characterDelayMs / 1000) % next.duration;
-          next.currentTime = next === forwardBabble ? offset : (next.duration - offset) % next.duration;
+          const offset = ((revealed * characterDelayMs) / 1000) % next.duration;
+          next.currentTime =
+            next === forwardBabble
+              ? offset
+              : (next.duration - offset) % next.duration;
         }
         next.play().catch(() => {});
       }
 
+      window.addEventListener("message", (event) => {
+        if (event.source !== parent || event.origin !== location.origin) return;
+        const input = event.data;
+        if (input?.type === "midge-mini-state") {
+          sceneRunning = input.running === true;
+          releaseDialogueKeys();
+          lastFrame = null;
+          return;
+        }
+        if (
+          input?.type !== "midge-wheel-input" ||
+          !sceneRunning ||
+          document.hidden ||
+          !Number.isFinite(input.left) ||
+          !Number.isFinite(input.right)
+        )
+          return;
+        const continuous =
+          wheelFresh() && angleSequence === input.angleSequence;
+        leftDegrees = Number.isFinite(input.leftDegrees)
+          ? input.leftDegrees
+          : null;
+        rightDegrees = Number.isFinite(input.rightDegrees)
+          ? input.rightDegrees
+          : null;
+        angleSequence = input.angleSequence;
+        leftWheel = Math.sign(input.left);
+        rightWheel = Math.sign(input.right);
+        wheelTime = performance.now();
+        if (phase !== "choice") return;
+        if (!continuous || leftDegrees === null || selectionStart === null) {
+          selectionStart = leftDegrees;
+        } else if (
+          Math.abs(leftDegrees - selectionStart) >=
+          selectionDegrees - 1e-8
+        ) {
+          selectAnswer(leftDegrees > selectionStart ? 0 : 1);
+          selectionStart = leftDegrees;
+          status.textContent = answers[selected] + " 선택";
+        }
+        if (waitForRightStop && rightWheel <= 0) waitForRightStop = false;
+        if (
+          !continuous ||
+          waitForRightStop ||
+          rightDegrees === null ||
+          confirmStart === null
+        ) {
+          confirmStart = rightDegrees;
+          return;
+        }
+        confirmStart = Math.min(confirmStart, rightDegrees);
+        if (rightDegrees - confirmStart >= confirmDegrees - 1e-8)
+          choose(selected);
+      });
+
+      enableAudio?.addEventListener("click", () => {
+        activeBabble = null;
+        syncBabble();
+      });
+
       function releaseDialogueKeys() {
+        leftWheel = rightWheel = 0;
+        wheelTime = -Infinity;
+        rightDegrees = confirmStart = null;
+        leftDegrees = selectionStart = null;
         keys.clear();
         syncBabble();
       }
@@ -916,7 +1130,7 @@ SOFTWARE.
       function tick(time) {
         const dt = lastFrame === null ? 0 : time - lastFrame;
         lastFrame = time;
-        if (!document.hidden) {
+        if (sceneRunning && !document.hidden) {
           update(dt);
           syncBabble();
           draw();
@@ -977,12 +1191,22 @@ SOFTWARE.
         .then(() => {
           ctx.imageSmoothingEnabled = false;
           status.textContent = hospitalTitle;
+          if (document.body.getAttribute("converstion") === "off") {
+            line = dialogue.length - 1;
+            revealed = reading = 0;
+            initialHint = false;
+            changePhase("dialogue");
+            status.textContent = dialogue[line];
+          }
           draw();
+          window.midgeSceneHealth?.ready();
           requestAnimationFrame(tick);
         })
         .catch(() => {
           document.getElementById("error").hidden = false;
         });
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=choice-left20"></script>
   </body>
 </html>

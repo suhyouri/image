@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>생애 주기 Life Cycle · This Midge</title>
@@ -52,8 +53,19 @@
         image-rendering: auto;
       }
     </style>
-  </head>
-  <body>
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?v=scene-level2"></script>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-sound="off">
+    <audio id="page-music" src="./assets/audio/bg-tran-02.wav" preload="auto" loop></audio>
+    <script src="./assets/main/page-music.js"></script>
     <img
       id="background"
       src="./scenes/transition_02/transition_02_larvetopupa.gif?v=2"
@@ -179,6 +191,7 @@
       const movieFontReady = document.fonts.load(subtitleStyle.font);
       movieFontReady.then(() =>
         window.midgeChapterCaptions({
+          music: window.midgePageMusic,
           subtitleRenderer,
           introRenderer: titleRenderer,
           introTitle: "생애 주기 Life Cycle",

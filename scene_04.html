@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>밤 · This Midge</title>
@@ -141,10 +143,41 @@
       [hidden] {
         display: none !important;
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #wheel-controller { color: #fff; }
     </style>
-  </head>
-  <body>
-    <main aria-label="수면 자세 미니게임" aria-describedby="controls">
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+      <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
+    <main id="screen" aria-label="수면 자세 미니게임" aria-describedby="controls">
       <img id="night" alt="" hidden />
       <h1 id="night-title" class="center-caption" hidden>
         <span class="sr-only">밤</span><canvas aria-hidden="true"></canvas>
@@ -173,6 +206,7 @@
       <p id="error" role="alert" hidden>
         밤 장면 또는 수면 자세 이미지를 불러올 수 없어요.
       </p>
+      <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
     </main>
     <audio
       id="night-music"
@@ -183,7 +217,7 @@
     ></audio>
     <audio
       id="sleep-breath"
-      src="./scenes/scene_04/breath.aac"
+      src="./scenes/scene_04/breath.flac"
       preload="auto"
     ></audio>
     <script src="./assets/fonts/unicode-asian.js"></script>
@@ -208,7 +242,7 @@
 
       const introDuration = 3000;
       const controlsDuration = 4000;
-      const initialControls = "← ↑ 선택   → 결정";
+      const initialControls = "왼손: 선택   오른손: 결정";
       const responseDuration = 2000;
       const postureChangeDuration = 1200;
       const question = "이 자세로 자겠습니까?";
@@ -243,16 +277,27 @@
       let pose = -1;
       let remainingPoses = [];
       let selected = 0;
+      const wheelThreshold = 30;
+      let sceneRunning = true;
+      let wheelTime = -Infinity;
+      let angleSequence = null;
+      let leftDegrees = null, rightDegrees = null;
+      let selectionStart = null, confirmStart = null;
+      function resetWheelChoice() {
+        selectionStart = performance.now() - wheelTime <= 160 ? leftDegrees : null;
+        confirmStart = performance.now() - wheelTime <= 160 ? rightDegrees : null;
+      }
+
 
       const nightMusic = document.getElementById("night-music");
       const breath = document.getElementById("sleep-breath");
       const turns = Array.from(
         { length: 8 },
-        (_, i) => new Audio(`./scenes/scene_04/tt-0${i}.aac`),
+        (_, i) => window.midgeSound.audio(`./scenes/scene_04/tt-0${i}.flac`),
       );
-      nightMusic.volume = 0.2;
       let activeTurn = null;
 
+      window.addEventListener("midge-audio-input", resumeNightMusic);
       function resumeNightMusic() {
         if (nightMusic.paused)
           nightMusic.play().catch((error) => {
@@ -344,6 +389,7 @@
       function showQuestion(next = "choice") {
         textbox.setAttribute("aria-label", "대화");
         phase = next;
+        resetWheelChoice();
         choices.hidden = phase !== "choice";
         hint.hidden = phase !== "question";
         drawText(line, question);
@@ -398,6 +444,44 @@
         setTimeout(showPostureChange, responseDuration);
       }
 
+      window.addEventListener("message", (event) => {
+        if (event.source !== parent || event.origin !== location.origin) return;
+        const input = event.data;
+        if (input?.type === "midge-mini-state") {
+          sceneRunning = input.running === true;
+          wheelTime = -Infinity;
+          resetWheelChoice();
+          return;
+        }
+        if (input?.type !== "midge-wheel-input" || !sceneRunning || document.hidden) return;
+        const continuous = performance.now() - wheelTime <= 160 && angleSequence === input.angleSequence;
+        leftDegrees = Number.isFinite(input.leftDegrees) ? input.leftDegrees : null;
+        rightDegrees = Number.isFinite(input.rightDegrees) ? input.rightDegrees : null;
+        angleSequence = input.angleSequence;
+        wheelTime = performance.now();
+        if (phase !== "choice" || !continuous) {
+          resetWheelChoice();
+          return;
+        }
+        if (selectionStart === null || leftDegrees === null) selectionStart = leftDegrees;
+        else if (Math.abs(leftDegrees - selectionStart) >= wheelThreshold - 1e-8) {
+          select(leftDegrees > selectionStart ? 0 : 1);
+          selectionStart = leftDegrees;
+          status.textContent = buttons[selected].ariaLabel + " 선택";
+        }
+        if (confirmStart === null || rightDegrees === null) confirmStart = rightDegrees;
+        else {
+          confirmStart = Math.min(confirmStart, rightDegrees);
+          if (rightDegrees - confirmStart >= wheelThreshold - 1e-8) choose(selected);
+        }
+      });
+      function clearWheelInput() {
+        wheelTime = -Infinity;
+        resetWheelChoice();
+      }
+      window.addEventListener("blur", clearWheelInput);
+      document.addEventListener("visibilitychange", clearWheelInput);
+
       window.addEventListener("keydown", (event) => {
         if (
           !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
@@ -441,6 +525,7 @@
         resumeNightMusic();
         night.hidden = nightTitle.hidden = false;
         status.textContent = "밤";
+          window.midgeSceneHealth?.ready();
 
         setTimeout(() => {
           night.hidden = nightTitle.hidden = true;
@@ -459,5 +544,7 @@
         document.getElementById("error").hidden = false;
       });
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=choice-left20"></script>
   </body>
 </html>

@@ -10,7 +10,7 @@
   const audioContext = () => context ??= new AudioContext();
   // Native media playback also works when index.html is opened via file://.
   // Fetching a local WAV or routing it through MediaElementSource is restricted.
-  const background = new Audio('./assets/audio/background-loop.wav');
+  const background = window.midgeSound.audio('./assets/audio/background-loop.wav');
   background.preload = 'auto';
   background.loop = true;
   background.volume = 0;
@@ -68,7 +68,8 @@
   function syncBackgroundLevel() {
     if (!inGame()) return;
     const level = dialogue.hidden ? backgroundLevel : dialogueLevel;
-    fadeBackgroundTo(window.midgeMinigame.active ? 0 : level);
+    const chapterOpen = !document.getElementById("chapter-transition").hidden;
+    fadeBackgroundTo(window.midgeMinigame.active || chapterOpen ? 0 : level);
   }
 
   background.addEventListener('playing', () => {
@@ -84,6 +85,8 @@
   });
   window.addEventListener('midge-minigame-state', syncBackgroundLevel);
   window.addEventListener('midge-dialogue', syncBackgroundLevel);
+  window.addEventListener('midge-chapter-open', syncBackgroundLevel);
+  window.addEventListener('midge-chapter-fade-out', () => fadeBackgroundTo(0));
 
   function resumeAudio() {
     if (!inGame()) return;
@@ -96,7 +99,7 @@
   window.addEventListener('keydown', resumeAudio);
 
   const triggerClips = Array.from({ length: 4 }, (_, index) => {
-    const clip = new Audio();
+    const clip = window.midgeSound.audio();
     clip.preload = 'auto';
     clip.src = `./assets/audio/trigger_0${index}.aac`;
     clip.addEventListener('playing', () => {
@@ -105,7 +108,7 @@
     return clip;
   });
   let activeTriggerClip;
-  const deathClip = new Audio('./burnt.aac');
+  const deathClip = window.midgeSound.audio('./assets/audio/burnt.aac');
   deathClip.preload = 'auto';
   deathClip.addEventListener('playing', () => {
     if (!inGame()) { deathClip.volume = 0; deathClip.pause(); }

@@ -19,7 +19,7 @@ window.midgeWorld = (() => {
     2: "./transition_01.html?v=no-background-audio17",
     3: "./transition_02.html?v=movie-captions1",
     4: "./transition_03.html?v=instant-title2",
-    ending: "./ending.html",
+    ending: "./ending.html?v=intro-return2",
   };
   const TEXTS = Array.from({ length: 4 }, (_, index) =>
     (window.MIDGE_TEXTS[`stage${index + 1}`] || [])
@@ -32,6 +32,11 @@ window.midgeWorld = (() => {
   const line = document.getElementById("dialogue-line");
   const screen = document.getElementById("screen");
   const chapterFrame = document.getElementById("chapter-transition");
+  const endingFade = document.getElementById("ending-fade");
+  const endingFadeDurationMs = 5000;
+  let endingFadeAnimation = null;
+  let endingFadeToken = 0;
+  let endingFadeOutReady = Promise.resolve();
   const previewButton = document.getElementById("chapter-preview-button");
   const transitionCanvas = document.getElementById("transition-overlay");
   const transitionContext = transitionCanvas.getContext("2d");
@@ -53,6 +58,7 @@ window.midgeWorld = (() => {
     activeChapter,
     chapterReady = false,
     chapterTimeout;
+  let chapterLoaded = false, chapterSignaled = false;
   let closeTimer = null,
     currentPoint = null,
     cancelDialogueTyping;
@@ -166,7 +172,7 @@ window.midgeWorld = (() => {
     clearTimeout(closeTimer);
     dialoguePage++;
     if (dialoguePage < dialoguePages.length) showDialoguePage();
-    else close();
+    else close(true);
   }
   function show(point) {
     point.armed = false;
@@ -193,7 +199,7 @@ window.midgeWorld = (() => {
     window.dispatchEvent(new Event("midge-text-trigger"));
     window.dispatchEvent(new Event("midge-dialogue"));
   }
-  function close() {
+  function close(finishedReading) {
     if (!open) return;
     cancelDialogueTyping?.();
     clearTimeout(closeTimer);
@@ -205,7 +211,10 @@ window.midgeWorld = (() => {
     currentPoint = null;
     dialogueSource = null;
     complete(point);
-    window.dispatchEvent(new Event("midge-story-read"));
+    const isQuote = point.element.dataset.quote === "true";
+    if (finishedReading || isQuote) {
+      window.dispatchEvent(new CustomEvent("midge-story-read", { detail: { isQuote } }));
+    }
     if (previousFocus?.isConnected && previousFocus !== document.body)
       previousFocus.focus({ preventScroll: true });
     window.dispatchEvent(new Event("midge-dialogue"));
@@ -213,7 +222,7 @@ window.midgeWorld = (() => {
   dialogue.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === "Escape") {
       event.preventDefault();
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") close(dialoguePage === dialoguePages.length - 1 && closeTimer !== null);
       else if (closeTimer !== null) advanceDialoguePage();
     }
   });
@@ -333,7 +342,7 @@ window.midgeWorld = (() => {
         y: HEIGHT / 2 + Math.sin(angle) * radius,
         entry: { text: title },
         color,
-        destination: `./${id}.html${id === "scene_01" ? "?v=intro-controls2" : id === "scene_02" ? "?v=egg-rewind-only-20261121" : id === "scene_03" ? "?v=full-turn-rest9" : id === "scene_04" ? "?v=initial-controls1" : id === "scene_06" ? "?v=initial-controls1" : id === "scene_07" ? "?v=colored-controls2" : id === "scene_08" ? "?v=initial-controls1" : id === "scene_09" ? "?v=arrow-wish-choice9" : id === "scene_10" ? "?v=upright-triangle-zoom7" : id === "scene_11" ? "?v=cutout-dither-exit10" : id === "scene_12" ? "?v=five-snaps-ending3" : id === "scene_13" ? "?v=white-snake-restored23" : id === "scene_14" ? "?v=pixel-title-guide9" : id === "scene_15" ? "?v=title-and-controls1" : id === "scene_17" ? "?v=edited-audio-notes5" : ""}`,
+        destination: `./${id}.html${id === "scene_01" ? "?v=wheel-axes4" : id === "scene_02" ? "?v=wheel-dialogue2" : id === "scene_03" ? "?v=left-stop-right-move1" : id === "scene_04" ? "?v=wheel-choice30" : id === "scene_06" ? "?v=wheel-choice30" : id === "scene_07" ? "?v=wheel-lift-roll1" : id === "scene_08" ? "?v=wheel-choice30" : id === "scene_09" ? "?v=wheel-stone-rotate1" : id === "scene_10" ? "?v=wheel-intro-wipe1" : id === "scene_11" ? "?v=right-hand-steering1" : id === "scene_12" ? "?v=right-hand-steering1" : id === "scene_13" ? "?v=wheel-axes-score1" : id === "scene_14" ? "?v=wheel-seek-jump10s" : id === "scene_15" ? "?v=left-jump-right-steer1" : id === "scene_17" ? "?v=shared-wheel-input1" : ""}`,
       },
       `${title} 열기`,
     );
@@ -379,73 +388,142 @@ window.midgeWorld = (() => {
   }
   randomizeStageOne();
 
+  function cancelEndingFade() {
+    endingFadeToken++;
+    endingFadeAnimation?.cancel();
+    endingFadeAnimation = null;
+    endingFadeOutReady = Promise.resolve();
+    endingFade.hidden = true;
+    endingFade.style.removeProperty("opacity");
+  }
+
+  function startEndingFadeOut() {
+    cancelEndingFade();
+    endingFade.hidden = false;
+    try {
+      endingFadeAnimation = endingFade.animate(
+        [{ opacity: 0 }, { opacity: 1 }],
+        { duration: endingFadeDurationMs, easing: "ease-in-out", fill: "forwards" },
+      );
+      // Start fading the game immediately, independently of iframe loading.
+      endingFadeOutReady = endingFadeAnimation.finished.catch(error => {
+        if (error.name !== "AbortError") console.warn("엔딩 페이드아웃 실패", error);
+      });
+    } catch (error) {
+      endingFade.style.opacity = "1";
+      endingFadeOutReady = Promise.resolve();
+      console.warn("엔딩 페이드아웃 실패", error);
+    }
+  }
+
+  async function fadeIntoEnding(reveal) {
+    const token = endingFadeToken;
+    let revealed = false;
+    const current = () => token === endingFadeToken &&
+      activeChapter === "ending" && !chapterFrame.hidden;
+    try {
+      await endingFadeOutReady;
+      if (!current()) return;
+      reveal();
+      revealed = true;
+      // Keep black until the iframe has painted before fading the ending in.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (!current()) return;
+      const fadeOut = endingFadeAnimation;
+      endingFadeAnimation = endingFade.animate(
+        [{ opacity: 1 }, { opacity: 0 }],
+        { duration: endingFadeDurationMs, easing: "ease-in-out", fill: "forwards" },
+      );
+      fadeOut?.cancel();
+      await endingFadeAnimation.finished;
+      if (current()) {
+        cancelEndingFade();
+        sendChapterMessage("midge-chapter-captions-start");
+      }
+    } catch (error) {
+      if (error.name === "AbortError" || !current()) return;
+      if (!revealed) reveal();
+      cancelEndingFade();
+      sendChapterMessage("midge-chapter-captions-start");
+      console.warn("엔딩 페이드 전환 실패", error);
+    }
+  }
+
   function closeChapter() {
+    cancelEndingFade();
     clearTimeout(chapterTimeout);
     activeChapter = undefined;
+    chapterReady = chapterLoaded = chapterSignaled = false;
     if (chapterFrame.hidden) return;
     chapterFrame.hidden = true;
+    chapterFrame.style.removeProperty("visibility");
     chapterFrame.removeAttribute("src");
     document.getElementById("viewport").focus({ preventScroll: true });
     window.dispatchEvent(new Event("midge-dialogue"));
   }
   function showChapter(stage) {
     activeChapter = stage;
-    chapterReady = false;
+    chapterReady = chapterLoaded = chapterSignaled = false;
     chapterFrame.title = stage === "ending" ? "엔딩" : `${stage}단계 전환`;
+    if (stage === "ending") startEndingFadeOut();
     const timeline = PREVIEW_TRANSITION_01 && stage === 2
       ? `${chapterTransitions[stage].includes("?") ? "&" : "?"}timeline=1` : "";
+    // Load behind the current game, then switch only when the chapter is ready.
+    chapterFrame.style.visibility = "hidden";
     chapterFrame.src = chapterTransitions[stage] + timeline;
     chapterFrame.hidden = false;
-    if (!reduced.matches) {
-      drawIris(1);
-      transitionCanvas.hidden = false;
-    }
+    window.dispatchEvent(new Event("midge-chapter-open"));
+    transitionCanvas.hidden = true;
     chapterTimeout = setTimeout(revealChapter, 15000);
   }
   function revealChapter() {
     if (chapterFrame.hidden || chapterReady) return;
     chapterReady = true;
     clearTimeout(chapterTimeout);
-    beginWipe(
-      "#000000",
-      () => {
+    const chapter = activeChapter;
+    const reveal = () => {
+      chapterFrame.style.visibility = "visible";
+      if (chapter !== "ending") {
+        sendChapterMessage("midge-page-fade-out");
         sendChapterMessage("midge-chapter-captions-start");
-        if (
-          activeChapter !== "ending" &&
-          !(PREVIEW_TRANSITION_01 && activeChapter === 2)
-        )
-          chapterTimeout = setTimeout(
-            finishChapter,
-            activeChapter === 2 ? 180000 : 90000,
-          );
-      },
-      drawIrisOpen,
-    );
+      }
+    };
+    if (chapter === "ending") { fadeIntoEnding(reveal); return; }
+    switchIris(reveal, () => {
+      if (!chapterFrame.hidden && activeChapter === chapter &&
+          chapter !== "ending" && !(PREVIEW_TRANSITION_01 && chapter === 2))
+        chapterTimeout = setTimeout(finishChapter, chapter === 2 ? 180000 : 90000);
+    });
   }
   function sendChapterMessage(type) {
     const origin = location.protocol === "file:" ? "*" : location.origin;
     chapterFrame.contentWindow.postMessage({ type }, origin);
   }
   function finishChapter() {
+    if (chapterFrame.hidden) return;
     clearTimeout(chapterTimeout);
-    beginWipe(
-      "#000000",
-      () => {
-        if (activeChapter === "ending") {
-          window.midgeHome.goHome();
-          return;
-        }
-        closeChapter();
-        window.midgeLife.reset({ highlightGain: true });
-        beginWipe("#000000", null, drawIrisOpen);
-      },
-      drawIris,
-    );
-  }
-  window.addEventListener("message", (event) => {
-    if (chapterFrame.hidden || event.source !== chapterFrame.contentWindow)
+    sendChapterMessage("midge-page-fade-out");
+    if (activeChapter === "ending") {
+      if (transition) return;
+      beginWipe("#000000", () => window.midgeHome.goHome(), drawIris);
       return;
-    if (event.data?.type === "midge-chapter-transition-ready") revealChapter();
+    }
+    closeChapter();
+    window.midgeLife.reset({ highlightGain: true });
+  }
+  chapterFrame.addEventListener("load", () => {
+    if (chapterFrame.hidden) return;
+    chapterLoaded = true;
+    if (chapterSignaled) revealChapter();
+  });
+  window.addEventListener("message", (event) => {
+    if (chapterFrame.hidden || event.source !== chapterFrame.contentWindow ||
+        (event.origin !== location.origin && !(location.protocol === "file:" && event.origin === "null")))
+      return;
+    if (event.data?.type === "midge-chapter-transition-ready") {
+      chapterSignaled = true;
+      if (chapterLoaded) revealChapter();
+    }
     if (event.data?.type === "midge-chapter-transition-ended") finishChapter();
   });
   if (PREVIEW_TRANSITION_01 && previewButton) {
@@ -453,7 +531,7 @@ window.midgeWorld = (() => {
     previewButton.addEventListener("click", () => {
       if (window.midgeWorld.paused) return;
       window.dispatchEvent(new Event("midge-dialogue"));
-      beginWipe("#000000", () => showChapter(2), drawIris);
+      startChapter(2);
     });
   }
 
@@ -558,6 +636,10 @@ window.midgeWorld = (() => {
       }
     transitionContext.putImageData(image, 0, 0);
   }
+  function startChapter(stage) {
+    window.dispatchEvent(new Event("midge-chapter-fade-out"));
+    showChapter(stage);
+  }
   function drawIris(progress) {
     const width = transitionCanvas.width,
       height = transitionCanvas.height;
@@ -576,9 +658,17 @@ window.midgeWorld = (() => {
       }
     transitionContext.putImageData(image, 0, 0);
   }
-  function drawIrisOpen(progress) {
-    drawIris(1 - progress);
+
+  function drawIrisOpen(progress) { drawIris(1 - progress); }
+  function switchIris(onCovered, onComplete) {
+    if (transition) return false;
+    beginWipe("#000000", () => {
+      onCovered?.();
+      beginWipe("#000000", onComplete, drawIrisOpen);
+    }, drawIris);
+    return true;
   }
+
   resizeTransition();
   window.addEventListener("resize", () => {
     resizeTransition();
@@ -588,8 +678,6 @@ window.midgeWorld = (() => {
         transition.color,
       );
     else if (transition) drawTransition(blinkProgress(transition.elapsed));
-    else if (!chapterFrame.hidden && !chapterReady && !transitionCanvas.hidden)
-      drawIris(1);
   });
   return {
     stageAt,
@@ -638,6 +726,7 @@ window.midgeWorld = (() => {
       });
     },
     wipe: beginWipe,
+    irisSwitch: switchIris,
     beginEndingExit() {
       if (this.paused) return false;
       endingExitPending = true;
@@ -648,7 +737,7 @@ window.midgeWorld = (() => {
       if (transition || !chapterFrame.hidden) return;
       endingExitPending = false;
       window.dispatchEvent(new Event("midge-dialogue"));
-      beginWipe("#000000", () => showChapter("ending"), drawIris);
+      showChapter("ending");
     },
     wrap(teleport, onComplete) {
       if (transition) return;
@@ -671,7 +760,8 @@ window.midgeWorld = (() => {
       currentX = x;
       currentY = y;
       setStage(stageAt(x, y));
-      if (window.midgeAdmin?.paused || window.midgeHome?.waiting || endingExitPending) return;
+      if (window.midgeAdmin?.paused || endingExitPending ||
+          (window.midgeHome?.waiting && !transition)) return;
       if (transition) {
         transition.elapsed += dt;
         const t = transition.elapsed;
@@ -705,7 +795,7 @@ window.midgeWorld = (() => {
       if (transitionTriggersEnabled() && crossed && chapterTransitions[stage] && !playedChapters.has(stage)) {
         playedChapters.add(stage);
         window.dispatchEvent(new Event("midge-dialogue"));
-        beginWipe("#000000", () => showChapter(stage), drawIris);
+        startChapter(stage);
         return;
       }
       for (const point of points) {

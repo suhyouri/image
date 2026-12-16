@@ -1,7 +1,12 @@
 'use strict';
 window.midgeController = (() => {
+  const standaloneScene = document.body.hasAttribute('data-wheel-scene');
+  if (standaloneScene && parent !== window) return;
   const motion = new window.MidgeWheelMotion();
+  let angleSequence = 0;
+  const screen = document.getElementById('screen') || document.getElementById('stage');
   const settingsButton = document.getElementById('wheel-settings-button');
+  if (standaloneScene) settingsButton.hidden = false;
   const showSettings = document.body.dataset.wheelSettings !== 'off';
   const panel = document.createElement('details');
   panel.id = 'wheel-controller';
@@ -21,11 +26,11 @@ window.midgeController = (() => {
       <p class="wheel-help">양쪽을 바깥으로 돌렸을 때 전진하도록 방향을 맞추세요. 시리얼 모니터는 닫아 주세요.</p>
       <p class="wheel-help">게임 화면의 컨트롤러 버튼 또는 Ctrl+Shift+S로 이 창을 여닫습니다.</p>
     </div>`;
-  document.getElementById('screen').append(panel);
+  screen.append(panel);
   const trigger = document.createElement('div');
   trigger.id = 'wheel-admin-trigger';
   trigger.setAttribute('aria-hidden', 'true');
-  document.getElementById('screen').append(trigger);
+  screen.append(trigger);
   function showPanel(visible) {
     if (visible && !showSettings) return;
     const hadFocus = panel.contains(document.activeElement);
@@ -34,6 +39,7 @@ window.midgeController = (() => {
     trigger.hidden = visible;
     settingsButton?.setAttribute('aria-expanded', String(visible));
     if (visible) (button.disabled ? panel.querySelector('#wheel-close') : button).focus();
+    else if (hadFocus && standaloneScene) (document.getElementById('scene') || screen).focus();
     else if (hadFocus) window.midgeHome.focus();
   }
   settingsButton?.addEventListener('click', () => showPanel(panel.hidden));
@@ -46,9 +52,9 @@ window.midgeController = (() => {
     } else if (event.key === 'Escape' && !panel.hidden) showPanel(false);
   });
   window.addEventListener('message', event => {
-    const fromMinigame = event.source === document.getElementById('minigame-frame').contentWindow &&
+    const fromMinigame = event.source === document.getElementById('minigame-frame')?.contentWindow &&
         event.origin === window.location.origin;
-    if ((fromMinigame || window.midgeHome.isTutorialMessage(event)) &&
+    if ((fromMinigame || window.midgeHome?.isTutorialMessage(event)) &&
         event.data?.type === 'midge-wheel-admin-toggle') {
       showPanel(panel.hidden);
     }
@@ -82,8 +88,10 @@ window.midgeController = (() => {
   let lastUi = -Infinity, hasData = false;
   const supported = window.isSecureContext && 'serial' in navigator;
   let autoEnabled = true, autoTimer = null, preferredPort = null, preferredInfo = null;
+  let lastValidDataAt = 0, reconnecting = false, reconnectDelay = 2000;
+  let receiveTimer = null, lastReceiveArm = -Infinity;
   try { preferredInfo = JSON.parse(localStorage.getItem('mayfly-wheel-port') || 'null'); } catch { /* Optional preference. */ }
-  function scheduleAutoConnect(delay = 2000) {
+  function scheduleAutoConnect(delay = reconnectDelay) {
     if (!supported || !autoEnabled || autoTimer !== null) return;
     autoTimer = setTimeout(() => { autoTimer = null; autoConnect(); }, delay);
   }
@@ -107,10 +115,13 @@ window.midgeController = (() => {
     } catch (error) {
       logError('automatic connect', error);
       diagnostics.state = port ? diagnostics.state : 'disconnected';
-      status.textContent = '자동 연결에 실패했습니다. USB와 다른 시리얼 프로그램을 확인하세요.';
+      status.textContent = '자동 연결 실패 · 다른 게임 탭이나 시리얼 모니터에서 Arduino 연결을 해제해 주세요.';
     } finally {
       busy = false; updateControls();
-      if (!port) scheduleAutoConnect();
+      if (!port) {
+        scheduleAutoConnect();
+        reconnectDelay = reconnectDelay === 2000 ? 5000 : 10000;
+      }
     }
   }
   async function openPort(selectedPort) {
@@ -124,6 +135,8 @@ window.midgeController = (() => {
       try { localStorage.setItem('mayfly-wheel-port', JSON.stringify(preferredInfo)); } catch { /* Optional preference. */ }
     }
     stopping = false; hasData = false; motion.reset();
+    lastValidDataAt = performance.now();
+    armReceiveTimeout();
     Object.assign(diagnostics, {
       state: 'open', chunks: 0, bytes: 0, lines: 0, accepted: 0, rejected: 0,
       lastChunk: '', lastLine: '', lastError: null,
@@ -161,14 +174,15 @@ window.midgeController = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem('mayfly-wheel-settings') || 'null');
     if (saved) {
-      leftReverse.checked = saved.leftReverse === true;
+      // Earlier settings used the opposite left-wheel default.
+      leftReverse.checked = saved.directionVersion === 2 ? saved.leftReverse === true : saved.leftReverse !== true;
       rightReverse.checked = saved.rightReverse === true;
       if (['90', '180', '360'].includes(saved.sensitivity)) sensitivity.value = saved.sensitivity;
     }
   } catch { /* Storage may be disabled. */ }
   function applySettings() {
     motion.leftSign = leftReverse.checked ? 1 : -1;
-    motion.rightSign = rightReverse.checked ? 1 : -1;
+    motion.rightSign = rightReverse.checked ? -1 : 1;
     motion.fullSpeed = Number(sensitivity.value);
     motion.reset();
   }
@@ -177,7 +191,7 @@ window.midgeController = (() => {
     applySettings();
     try {
       localStorage.setItem('mayfly-wheel-settings', JSON.stringify({
-        leftReverse: leftReverse.checked, rightReverse: rightReverse.checked, sensitivity: sensitivity.value,
+        directionVersion: 2, leftReverse: leftReverse.checked, rightReverse: rightReverse.checked, sensitivity: sensitivity.value,
       }));
     } catch { /* Input still works without persisted settings. */ }
   }));
@@ -211,17 +225,12 @@ window.midgeController = (() => {
               diagnostics.lastLine = line.slice(0, 192);
               const angleBaseline = !motion.lastAngles || now - motion.lastReceived > 160;
               if (line.length <= 96 && motion.receive(line, now)) {
+                if (!motion.history.length) angleSequence++;
                 diagnostics.accepted++;
+                lastValidDataAt = now;
+                if (now - lastReceiveArm >= 1000 || receiveTimer === null) armReceiveTimeout();
+                reconnectDelay = 2000;
                 hasData = true;
-                // Scene 17 consumes raw degree differences, never the smoothed/clamped velocity.
-                const danceFrame = document.getElementById('minigame-frame');
-                const dancePath = danceFrame?.getAttribute('src')?.split('?')[0];
-                if (window.midgeMinigame?.active && !blocked() && /(?:^|\/)scene_17\.html$/.test(dancePath || '')) {
-                  danceFrame.contentWindow.postMessage({
-                    type: 'midge-wheel-angles', left: motion.lastAngles[0], right: motion.lastAngles[1],
-                    leftSign: motion.leftSign, rightSign: motion.rightSign, reset: angleBaseline,
-                  }, window.location.origin === 'null' ? '*' : window.location.origin);
-                }
                 if (now - lastReceiveLog >= 1000) {
                   console.info('[This Midge Serial] received', {
                     line, angles: [...motion.lastAngles], input: sample(),
@@ -262,6 +271,7 @@ window.midgeController = (() => {
         ending = '수신이 중단되었습니다. USB와 연결 속도를 확인하고 다시 연결하세요.';
       }
     } finally {
+      clearTimeout(receiveTimer); receiveTimer = null;
       try {
         await selectedPort.close();
         port = null;
@@ -282,7 +292,53 @@ window.midgeController = (() => {
       if (!stopping && !port) scheduleAutoConnect();
     }
   }
+  function armReceiveTimeout() {
+    clearTimeout(receiveTimer); receiveTimer = null;
+    if (!autoEnabled || !port || stopping || reconnecting) return;
+    lastReceiveArm = performance.now();
+    const delay = Math.max(1, 5000 - (lastReceiveArm - lastValidDataAt));
+    receiveTimer = setTimeout(() => {
+      receiveTimer = null;
+      if (!autoEnabled || !port || stopping || reconnecting) return;
+      if (performance.now() - lastValidDataAt < 5000) armReceiveTimeout();
+      else if (busy) receiveTimer = setTimeout(armReceiveTimeout, 1000);
+      else recoverStalledPort();
+    }, delay);
+  }
+  async function recoverStalledPort() {
+    if (!autoEnabled || !port || busy || reconnecting) return;
+    clearTimeout(receiveTimer); receiveTimer = null;
+    reconnecting = true; busy = true; stopping = true;
+    motion.reset(); updateControls();
+    console.warn('[This Midge Serial] No valid data for 5 seconds; reopening port');
+    let recoveryTimer;
+    try {
+      await Promise.race([
+        (async () => {
+          if (reader) await reader.cancel();
+          await readTask;
+          if (port) { await port.close(); port = null; }
+        })(),
+        new Promise((_, reject) => {
+          recoveryTimer = setTimeout(() => reject(new Error('Serial cleanup timed out')), 5000);
+        }),
+      ]);
+    } catch (error) {
+      logError('stalled-port recovery', error);
+      if (port) location.reload(); // A wedged reader must not block all later reconnects.
+    } finally {
+      clearTimeout(recoveryTimer);
+      stopping = false; reconnecting = false; busy = false;
+      lastValidDataAt = performance.now(); updateControls();
+      if (port) armReceiveTimeout();
+      if (!port) {
+        scheduleAutoConnect();
+        reconnectDelay = reconnectDelay === 2000 ? 5000 : 10000;
+      }
+    }
+  }
   async function disconnect() {
+    clearTimeout(receiveTimer); receiveTimer = null;
     autoEnabled = false;
     clearTimeout(autoTimer);
     autoTimer = null;
@@ -324,6 +380,10 @@ window.midgeController = (() => {
   updateControls();
   if (supported) {
     navigator.serial.addEventListener('connect', () => scheduleAutoConnect(750));
+    navigator.serial.addEventListener('disconnect', () => {
+      motion.reset();
+      scheduleAutoConnect(750);
+    });
     scheduleAutoConnect(0);
   }
   for (const type of ['midge-home-state', 'midge-dialogue', 'midge-minigame-state', 'midge-admin-state']) {
@@ -332,16 +392,31 @@ window.midgeController = (() => {
   document.addEventListener('visibilitychange', () => motion.reset());
   function tick(now) {
     const wheels = sample();
+    if (panel.hidden && !blocked() && motion.lastAngles && now - motion.lastReceived <= 160) {
+      wheels.leftDegrees = motion.lastAngles[0] * motion.leftSign;
+      wheels.rightDegrees = motion.lastAngles[1] * motion.rightSign;
+      wheels.angleSequence = angleSequence;
+    }
+    // Timeline seeking tolerates brief rendering/serial stalls without inventing motion.
+    // Movement retains its existing 160ms freshness requirement above.
+    if (panel.hidden && !blocked() && motion.lastAngles && now - motion.lastReceived <= 1000) {
+      wheels.leftRawDegrees = motion.lastAngles[0];
+      wheels.angleSequence = angleSequence;
+    }
     const limit = Number(document.body.dataset.wheelMaxSpeed ?? 720);
-    const exploring = !blocked() && panel.hidden && !window.midgeHome.waiting &&
+    const exploring = !standaloneScene && !blocked() && panel.hidden && !window.midgeHome.waiting &&
       !window.midgeMinigame?.active && !window.midgeWorld?.paused;
     if (motion.checkOverload(now, limit, exploring))
       window.dispatchEvent(new Event('midge-wheel-overload'));
-    if (window.midgeHome.waiting) {
+    if (standaloneScene) {
+      if (hasData) window.postMessage({ type: 'midge-wheel-input', ...(panel.hidden ? wheels : { left: 0, right: 0 }) }, location.origin === 'null' ? '*' : location.origin);
+    } else if (window.midgeHome.waiting) {
       if (wheels.left || wheels.right) window.midgeHome.start();
       window.midgeHome.sendWheelInput(panel.hidden ? wheels : { left: 0, right: 0 });
     }
     if (window.midgeMinigame?.active) {
+      if (Math.max(Math.abs(wheels.left), Math.abs(wheels.right)) > 0.03)
+        window.midgeMinigame.activity();
       document.getElementById('minigame-frame').contentWindow.postMessage({ type: 'midge-wheel-input', ...wheels }, '*');
     }
     if (diagnostics.state === 'open' && now - lastUi >= 200) {
@@ -362,7 +437,7 @@ window.midgeController = (() => {
       return {
         ...diagnostics, autoEnabled, panelVisible: !panel.hidden, readable: !!port?.readable, reading: reader !== null,
         lastAngles: motion.lastAngles ? [...motion.lastAngles] : null,
-        lastReceived: motion.lastReceived, input: sample(), blocked: blocked(),
+        lastReceived: motion.lastReceived, lastValidDataAt, reconnecting, input: sample(), blocked: blocked(),
       };
     },
   };

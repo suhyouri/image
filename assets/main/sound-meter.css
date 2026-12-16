@@ -1,0 +1,8 @@
+#sound-meter { position:absolute; right:24px; bottom:calc(max(20px,env(safe-area-inset-bottom)) + 62px); z-index:14; padding:8px 6px 5px; border:1px solid #555; border-radius:3px; background:#191919; color:#ccc; font:9px/1.1 monospace; text-align:center; pointer-events:none; }
+#sound-meter { display:grid; grid-template-columns:10px 10px auto; gap:4px 2px; }
+#screen:has(#wheel-controller[open]) #sound-meter { right:314px; }
+.meter-track { position:relative; height:124px; background:#050505; }
+.meter-fill { position:absolute; inset:0; background:repeating-linear-gradient(to top, transparent 0 3px,#181818 3px 4px),linear-gradient(to top,#75c657 0% 75%,#e8c954 84%,#e55c48 100%); clip-path:inset(100% 0 0); }
+.meter-scale { display:flex; flex-direction:column; justify-content:space-between; text-align:right; }
+body > #sound-meter { position:fixed; }
+body:has(#wheel-controller[open]) > #sound-meter { right:min(314px, 70vw); }

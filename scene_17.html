@@ -1,6 +1,12 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>춤추기 · scene 17</title>
@@ -63,6 +69,12 @@
         pointer-events: none;
         z-index: 3;
         background: #0008;
+      }
+      #start-music {
+        position: absolute;
+        inset: 52% auto auto 50%;
+        transform: translateX(-50%);
+        z-index: 5;
       }
       #intro h1 {
         margin: 0;
@@ -406,9 +418,39 @@
       #chart-editor [hidden] {
         display: none;
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 10;
+      }
+      #wheel-controller {
+        bottom: 54px;
+        background: #202920;
+        padding: 12px;
+        color: #fff;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+
     </style>
-  </head>
-  <body>
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #tools, #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
     <div id="frame">
       <main
         id="stage"
@@ -419,7 +461,9 @@
         <div id="dance" aria-label="춤추는 하루살이 3D 모델"></div>
         <p id="music-credit">[음악: HsienChing_Gently]</p>
         <div id="intro"><h1>춤추기</h1></div>
+        <!-- <button id="start-music" type="button" hidden>노래 시작</button> -->
         <p id="status" role="status" hidden></p>
+        <button id="wheel-settings-button" hidden>핸들 연결</button>
         <div id="tools">
           <button
             id="chart-button"
@@ -442,7 +486,7 @@
           width="448"
           height="600"
           role="img"
-          aria-label="왼쪽 아래 위 오른쪽 화살표가 음악 박자에 맞춰 아래에서 올라오는 리듬 레인"
+          aria-label="왼손 왼쪽·오른쪽, 오른손 왼쪽·오른쪽 순서의 리듬 레인"
         ></canvas>
         <section id="chart-editor" hidden aria-label="화살표 편집">
           <div class="chart-row">
@@ -463,10 +507,10 @@
           />
           <div class="chart-row">
             <select id="chart-lane" aria-label="추가할 방향">
-              <option value="0">←</option>
-              <option value="1">↓</option>
-              <option value="2">↑</option>
-              <option value="3">→</option>
+              <option value="0">왼손 ←</option>
+              <option value="1">왼손 →</option>
+              <option value="2">오른손 ←</option>
+              <option value="3">오른손 →</option>
             </select>
             <label
               >길이
@@ -492,7 +536,7 @@
           </div>
           <div class="chart-row">
             <button id="chart-clear">비우기</button
-            ><button id="chart-original">자동 채보 복원</button>
+            ><button id="chart-original">핸들 채보 복원</button>
           </div>
           <p id="chart-message" role="status"></p>
           <table>
@@ -569,7 +613,7 @@
             ><button id="leave" type="button">장면 나가기</button>
           </div>
           <p id="connection">
-            왼쪽 휠: ← 반시계 · ↑ 시계 오른쪽 휠: ↓ 반시계 · → 시계 키를 놓으면
+            왼손: 왼쪽 ← · 오른쪽 →　오른손: 왼쪽 ← · 오른쪽 → 키를 놓으면
             정지합니다.
           </p>
           <p>
@@ -37245,6 +37289,8 @@ void main() {
       const { THREE, GLTFLoader } = MidgeThreeRuntime;
 
       // Pure input state: each actual degree changes animation time once. No velocity tail.
+      // 핸들에 따른 춤 속도 배율. 0.35 = 기존의 35%, 1 = 기존 속도, 2 = 2배
+      const wheelDanceSpeed = 0.3;
       class DanceInput {
         constructor() {
           this.duration = 0;
@@ -37282,14 +37328,15 @@ void main() {
             left * (this.invertLeft ? -1 : 1) +
             right * (this.invertRight ? -1 : 1);
           return this.addSeconds(
-            ((sum * this.duration) / 360) * this.sensitivity,
+            ((sum * this.duration) / 360) * this.sensitivity * wheelDanceSpeed,
           );
         }
+
         keyboard(keys, dt) {
           const left =
-            Number(keys.has("ArrowUp")) - Number(keys.has("ArrowLeft"));
+            Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"));
           const right =
-            Number(keys.has("ArrowRight")) - Number(keys.has("ArrowDown"));
+            Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
           return this.degrees(left * 90 * dt, right * 90 * dt);
         }
         angles(left, right, now, reset = false, leftSign = 1, rightSign = 1) {
@@ -37308,6 +37355,12 @@ void main() {
           const a = left - previous[0],
             b = right - previous[1];
           if (Math.abs(a) > 180 || Math.abs(b) > 180) return 0;
+          const l = a * leftSign * (this.invertLeft ? -1 : 1);
+          const r = b * rightSign * (this.invertRight ? -1 : 1);
+          updateWheelLane(0, l, now);
+          updateWheelLane(1, r, now);
+
+          if ((l || r) && !started) startDance();
           return this.degrees(a * leftSign, b * rightSign);
         }
         csv(line, now) {
@@ -37316,9 +37369,9 @@ void main() {
             !/^\s*[+-]?\d+(?:\.\d+)?\s*,\s*[+-]?\d+(?:\.\d+)?\s*$/.test(line)
           )
             return false;
-          const [left, right] = line.split(",").map(Number);
+          const [right, left] = line.split(",").map(Number);
           if (![left, right].every(Number.isFinite)) return false;
-          this.angles(left, right, now);
+          this.angles(left, right, now, false, -1, 1);
           return true;
         }
       }
@@ -37412,7 +37465,7 @@ void main() {
         serialStopping = false;
       const status = $("status"),
         audio = $("music");
-      audio.volume = 0.35;
+      audio.volume = 0.25374042; // Embedded music, calibrated to a -12 dBFS sample peak.
       // Real musical attacks and their measured sustain; playback stays locked to audio.currentTime.
       const MUSIC_DURATION = 96.725351;
       const NOTE_TIMES = [
@@ -37458,7 +37511,7 @@ void main() {
         maxHold: 2.4,
         switchSeconds: 0.12,
         perfectHoldRatio: 0.85,
-        keys: ["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"],
+        keys: ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"],
         colors: ["#ff77bb", "#79ccff", "#8eff9c", "#ffd177"],
       };
       const ANALYZED_NOTES = [
@@ -37598,12 +37651,45 @@ void main() {
         [94.161, 94.675, 1],
         [94.909, 95.194, 1],
       ];
-      const HOLD_CHART = ANALYZED_NOTES.map(([time, endTime, lane], index) => ({
+      const HANDLE_NOTES = [
+        [4.195, 5.195, 0],
+        [7.618, 8.268, 1],
+        [12.187, 12.837, 2],
+        [16.088, 17.088, 3],
+        [19.092, 19.742, 1],
+        [21.855, 22.505, 0],
+        [24.908, 25.908, 3],
+        [28.081, 28.731, 2],
+        [31.084, 31.734, 0],
+        [34.087, 35.087, 1],
+        [37.091, 37.741, 2],
+        [39.834, 40.484, 3],
+        [43.097, 44.097, 1],
+        [46.09, 46.74, 0],
+        [49.083, 49.733, 3],
+        [52.087, 53.087, 2],
+        [54.581, 55.231, 0],
+        [58.093, 58.743, 1],
+        [61.086, 62.086, 2],
+        [64.109, 64.759, 3],
+        [66.584, 67.234, 1],
+        [69.577, 70.577, 0],
+        [73.099, 73.749, 3],
+        [76.112, 76.762, 2],
+        [78.586, 79.586, 0],
+        [82.408, 83.058, 1],
+        [85.181, 85.831, 2],
+        [87.925, 88.925, 3],
+        [90.908, 91.558, 1],
+      ];
+      const RECORDED_NOTES = [[3.982187, 7.362792, 3], [4.042765, 7.462977, 0], [7.763193, 11.522461, 1], [8.261787, 11.222176, 2], [12.020999, 17.082477, 3], [16.461994, 21.322182, 0], [19.982097, 23.86225, 3], [23.941894, 32.221239, 1], [24.002081, 32.041404, 2], [32.242566, 36.043385, 3], [34.063157, 36.441959, 1], [36.183369, 40.222977, 2], [36.922226, 40.203064, 0], [40.342245, 48.162285, 1], [40.362244, 47.743185, 3], [47.903162, 51.843207, 2], [48.54314, 56.203197, 0], [51.962885, 56.043555, 3], [56.203197, 63.983262, 2], [56.3229, 64.12134, 1], [64.143133, 65.482425, 3], [65.703454, 67.222996, 2], [67.66305, 69.322775, 3], [69.563057, 71.362336, 2], [72.081987, 73.262577, 0], [73.443372, 75.302176, 1], [75.443505, 76.963062, 0], [77.163265, 79.282366, 1], [80.363161, 83.72125, 2], [83.383176, 92.762461, 0], [87.542337, 92.82317, 3], [92.903011, 95.381258, 1], [92.963377, 95.222411, 2]];
+      const HOLD_CHART = RECORDED_NOTES.map(([time, endTime, lane], index) => ({
         index,
         time,
         endTime,
         lane,
       }));
+      let notesByEnd = [...HOLD_CHART].sort((a, b) => a.endTime - b.endTime);
       const rhythmInk = $("rhythm").getContext("2d");
       let rhythmDirty = true,
         lastRhythm = -Infinity,
@@ -37612,22 +37698,18 @@ void main() {
         return CONFIG.width;
       }
       function noteWindow(time) {
-        const exitSeconds = (RHYTHM.targetY + 48) * RHYTHM.travel / (RHYTHM.spawnY - RHYTHM.targetY);
-        let low = 0,
-          high = HOLD_CHART.length;
-        while (low < high) {
-          const middle = (low + high) >> 1;
-          if (HOLD_CHART[middle].endTime < time - exitSeconds) low = middle + 1;
-          else high = middle;
-        }
+        const exitSeconds =
+          ((RHYTHM.targetY + 48) * RHYTHM.travel) /
+          (RHYTHM.spawnY - RHYTHM.targetY);
         const visible = [],
           speed = (RHYTHM.spawnY - RHYTHM.targetY) / RHYTHM.travel;
         for (
-          let i = low;
+          let i = 0;
           i < HOLD_CHART.length && HOLD_CHART[i].time <= time + RHYTHM.travel;
           i++
         ) {
           const note = HOLD_CHART[i];
+          if (note.endTime < time - exitSeconds) continue;
           visible.push({
             ...note,
             y: RHYTHM.targetY + (note.time - time) * speed,
@@ -37667,7 +37749,9 @@ void main() {
         canvas.width = canvas.height = size;
         const ctx = canvas.getContext("2d");
         ctx.translate(size / 2, size / 2);
-        ctx.rotate([-Math.PI / 2, Math.PI, 0, Math.PI / 2][lane]);
+        ctx.rotate(
+          [-Math.PI / 2, Math.PI / 2, -Math.PI / 2, Math.PI / 2][lane],
+        );
         ctx.scale((scale * size) / 96, (scale * size) / 96);
         // Small quadratic fillets soften the tip, shoulders and stem corners alike.
         const corners = ARROW_OUTLINE.map((point, i, points) => {
@@ -37789,7 +37873,9 @@ void main() {
         return output;
       }
       function arrowAccuracy(lane, deltaY) {
-        const angle = [-Math.PI / 2, Math.PI, 0, Math.PI / 2][lane],
+        const angle = [-Math.PI / 2, Math.PI / 2, -Math.PI / 2, Math.PI / 2][
+            lane
+          ],
           c = Math.cos(angle),
           s = Math.sin(angle);
         const pieces = [
@@ -37853,9 +37939,7 @@ void main() {
         rhythmDirty = true;
         const display = $("judgement");
         display.textContent = label;
-        display.animate([
-          {opacity:0.35}, {opacity:1}
-        ], {duration:120});
+        display.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 120 });
         if (label === "perfect") perfectCount++;
       }
       const holdProgress = new Map();
@@ -37869,22 +37953,58 @@ void main() {
         lastJudgementTime = time;
         while (
           missCursor < HOLD_CHART.length &&
-          HOLD_CHART[missCursor].endTime < time
+          notesByEnd[missCursor].endTime < time
         ) {
-          judgedNotes.add(HOLD_CHART[missCursor].index);
+          judgedNotes.add(notesByEnd[missCursor].index);
           missCursor++;
         }
         rhythmDirty = true;
+      }
+      const wheelHands = Array.from({ length: 2 }, () => ({
+        key: null,
+        travel: 0,
+        lastMove: -Infinity,
+      }));
+      function updateWheelLane(hand, delta, now) {
+        if (!delta) return;
+        const state = wheelHands[hand];
+        if (
+          now - state.lastMove > 120 ||
+          Math.sign(delta) !== Math.sign(state.travel)
+        ) {
+          state.travel = 0;
+          state.key = null;
+        }
+        state.lastMove = now;
+        state.travel += delta;
+        if (state.key || Math.abs(state.travel) < 8) return;
+        const lane = hand === 0 ? (delta > 0 ? 0 : 1) : delta < 0 ? 2 : 3;
+        state.key = RHYTHM.keys[lane];
+        judgeKey(state.key);
+        rhythmDirty = true;
+      }
+      function rhythmHeld(key) {
+        return (
+          keys.has(key) ||
+          wheelHands.some(
+            (hand) =>
+              hand.key === key && performance.now() - hand.lastMove <= 120,
+          )
+        );
       }
       function judgeKey(key) {
         const lane = RHYTHM.keys.indexOf(key);
         if (lane < 0) return;
         const time = audio.currentTime;
         const speed = (RHYTHM.spawnY - RHYTHM.targetY) / RHYTHM.travel;
-        const candidates = noteWindow(time).filter(note =>
-          note.lane === lane && !judgedNotes.has(note.index) &&
-          Math.abs(note.time - time) <= 0.25
-        ).sort((a, b) => Math.abs(a.time - time) - Math.abs(b.time - time));
+        const candidates = noteWindow(time)
+          .filter(
+            (note) =>
+              note.lane === lane &&
+              !judgedNotes.has(note.index) &&
+              Math.abs(note.time - time) <= 0.25,
+          )
+          .sort((a, b) => Math.abs(a.time - time) - Math.abs(b.time - time));
         const note = candidates[0];
         if (note) {
           const accuracy = arrowAccuracy(lane, (note.time - time) * speed);
@@ -37901,8 +38021,7 @@ void main() {
       }
       function updateMissedNotes(time, now) {
         if ($("chart-editor").hidden === false) return;
-        if (time < lastJudgementTime - 0.5)
-          resetJudgements(time);
+        if (time < lastJudgementTime - 0.5) resetJudgements(time);
         const previous = lastJudgementTime;
         lastJudgementTime = time;
         for (const note of noteWindow(time)) {
@@ -37911,7 +38030,7 @@ void main() {
             0,
             Math.min(time, note.endTime) - Math.max(previous, note.time),
           );
-          if (keys.has(RHYTHM.keys[note.lane])) {
+          if (rhythmHeld(RHYTHM.keys[note.lane])) {
             pressedNotes.add(note.index);
             holdProgress.set(
               note.index,
@@ -37921,9 +38040,9 @@ void main() {
         }
         while (
           missCursor < HOLD_CHART.length &&
-          HOLD_CHART[missCursor].endTime <= time
+          notesByEnd[missCursor].endTime <= time
         ) {
-          const note = HOLD_CHART[missCursor++];
+          const note = notesByEnd[missCursor++];
           if (judgedNotes.has(note.index)) continue;
           judgedNotes.add(note.index);
           const ratio = Math.min(
@@ -37968,22 +38087,33 @@ void main() {
           "is-visible",
           Boolean(lastJudgement && now < lastJudgement.until),
         );
-        if (lastJudgement) $("judgement").style.color = {
-          perfect: "#fff4a8", great: "#a4ffcd", good: "#a9ddff", missing: "#ffb1b7"
-        }[lastJudgement.label];
+        if (lastJudgement)
+          $("judgement").style.color = {
+            perfect: "#fff4a8",
+            great: "#a4ffcd",
+            good: "#a9ddff",
+            missing: "#ffb1b7",
+          }[lastJudgement.label];
         const notes = noteWindow(time);
         for (const note of notes) {
           const longNote = note.endTime - note.time > 0.3;
-          if (pressedNotes.has(note.index) && (!longNote || time >= note.endTime)) continue;
-          if (judgedNotes.has(note.index) && !missedNotes.has(note.index)) continue;
+          if (
+            pressedNotes.has(note.index) &&
+            (!longNote || time >= note.endTime)
+          )
+            continue;
+          if (judgedNotes.has(note.index) && !missedNotes.has(note.index))
+            continue;
           if (note.tailY < -48 || note.y > 648) continue;
           const x = 62 + 108 * note.lane,
             active = time >= note.time && time <= note.endTime;
-          const headY = longNote && active && pressedNotes.has(note.index)
-            ? RHYTHM.targetY : note.y;
+          const headY =
+            longNote && active && pressedNotes.has(note.index)
+              ? RHYTHM.targetY
+              : note.y;
           ctx.save();
           ctx.globalAlpha =
-            active && keys.has(RHYTHM.keys[note.lane]) ? 0.85 : 0.45;
+            active && rhythmHeld(RHYTHM.keys[note.lane]) ? 0.85 : 0.45;
           ctx.fillStyle = RHYTHM.colors[note.lane];
           ctx.strokeStyle = "#f0f2e6";
           ctx.lineWidth = 2;
@@ -38019,9 +38149,17 @@ void main() {
           ctx.fillText(number, x + 34, headY);
           ctx.restore();
         }
+        ctx.save();
+        ctx.font = "bold 24px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#fff";
+        ctx.fillText("L", 116, RHYTHM.targetY);
+        ctx.fillText("R", 332, RHYTHM.targetY);
+        ctx.restore();
         for (let lane = 0; lane < 4; lane++) {
           const x = 62 + 108 * lane,
-            pressed = keys.has(RHYTHM.keys[lane]);
+            pressed = rhythmHeld(RHYTHM.keys[lane]);
           const onBeat =
             pressed &&
             notes.some(
@@ -38091,18 +38229,14 @@ void main() {
               lane > 3 ||
               time < 0 ||
               end > MUSIC_DURATION ||
-              end - time < RHYTHM.minHold - 0.001 ||
-              end - time > RHYTHM.maxHold + 0.001
+              end <= time
             )
               throw Error(
-                "곡 범위 안에서 길이 0.25~2.4초와 방향을 지정해 주세요.",
+                "곡 범위 안에서 시작보다 늦은 끝 시간과 방향을 지정해 주세요.",
               );
             return [time, end, lane];
           })
           .sort((a, b) => a[0] - b[0]);
-        for (let i = 1; i < notes.length; i++)
-          if (notes[i][0] - notes[i - 1][1] < RHYTHM.switchSeconds - 0.001)
-            throw Error("화살표 사이에 0.12초 이상 간격을 두세요.");
         return notes;
       }
       function applyEditedChart(value, message = "화살표를 적용했어요.") {
@@ -38117,6 +38251,7 @@ void main() {
             index,
           })),
         );
+        notesByEnd = [...HOLD_CHART].sort((a, b) => a.endTime - b.endTime);
         resetJudgements(audio.currentTime);
         try {
           localStorage.setItem(
@@ -38160,7 +38295,7 @@ void main() {
             );
           const td = document.createElement("td"),
             lane = document.createElement("select");
-          ["←", "↓", "↑", "→"].forEach((label, i) => {
+          ["왼손 ←", "왼손 →", "오른손 ←", "오른손 →"].forEach((label, i) => {
             const option = document.createElement("option");
             option.value = i;
             option.textContent = label;
@@ -38293,11 +38428,17 @@ void main() {
           "빈 채보에서 시작합니다. 현재 위치에 화살표를 추가해 주세요.",
         );
       $("chart-original").onclick = () =>
-        applyEditedChart(ANALYZED_NOTES, "자동 분석 채보로 복원했어요.");
+        applyEditedChart(HANDLE_NOTES, "핸들 채보로 복원했어요.");
       try {
         const saved = JSON.parse(localStorage.getItem(chartStorageKey));
         if (saved?.version === 1)
-          applyEditedChart(saved.notes, "저장된 채보를 불러왔어요.");
+          applyEditedChart(
+            [ANALYZED_NOTES, HANDLE_NOTES].some(notes =>
+              JSON.stringify(saved.notes) === JSON.stringify(notes))
+              ? RECORDED_NOTES
+              : saved.notes,
+            "저장된 채보를 불러왔어요.",
+          );
       } catch {}
 
       function showTest(open) {
@@ -38378,6 +38519,7 @@ void main() {
         rhythmDirty = true;
         keys.clear();
         control.resetReference();
+        for (const hand of wheelHands) hand.lastMove = -Infinity;
         lastTick = null;
         lastMotion = -Infinity;
       }
@@ -38386,14 +38528,26 @@ void main() {
         if (sceneCompleted || !running || document.hidden) return;
         try {
           await audio.play();
+          if ($("start-music")) $("start-music").hidden = true;
           if (ready) status.hidden = true;
-        } catch {
+        } catch (error) {
+          if (error.name === "AbortError") return;
+          if (error.name === "NotAllowedError") {
+            if ($("start-music")) $("start-music").hidden = false;
+            return;
+          }
           if (ready) {
             status.hidden = false;
             status.textContent = "음악 재생을 확인해 주세요.";
           }
         }
       }
+      $("start-music")?.addEventListener("click", () => startDance());
+      window.addEventListener("midge-audio-input", () => {
+        if (!ready || sceneCompleted || $("chart-editor").hidden === false) return;
+        if (!started) startDance();
+        else if (audio.paused) playMusic();
+      });
       function startDance() {
         if (!running || document.hidden) return;
         started = true;
@@ -38410,6 +38564,7 @@ void main() {
         status.hidden = false;
         status.textContent = "음악 파일을 확인하세요.";
       });
+      let inputSequence = null;
       function receiveAngles(data) {
         if (!running || !ready || document.hidden) return;
         const delta = control.angles(
@@ -38425,7 +38580,6 @@ void main() {
       }
       window.addEventListener("message", (event) => {
         if (
-          !embedded ||
           event.source !== parent ||
           (event.origin !== location.origin &&
             !(location.protocol === "file:" && event.origin === "null"))
@@ -38436,16 +38590,36 @@ void main() {
           clearInput();
           if (!running) {
             audio.pause();
-          } else if (musicWanted) playMusic();
-        } else if (event.data?.type === "midge-wheel-angles")
-          receiveAngles(event.data);
+          } else if (ready && !started) startDance();
+          else if (musicWanted) playMusic();
+        } else if (event.data?.type === "midge-wheel-input") {
+          const data = event.data;
+          if (![data.leftDegrees, data.rightDegrees].every(Number.isFinite))
+            return;
+          const reset = inputSequence !== data.angleSequence;
+          inputSequence = data.angleSequence;
+          receiveAngles({
+            left: data.leftDegrees,
+            right: data.rightDegrees,
+            leftSign: 1,
+            rightSign: 1,
+            reset,
+          });
+        }
       });
       window.addEventListener("keydown", (event) => {
-        if (event.code === "Space" && !event.ctrlKey && !event.altKey && !event.metaKey &&
-            !(event.target instanceof HTMLInputElement) &&
-            !(event.target instanceof HTMLSelectElement) && !event.target.isContentEditable) {
+        if (
+          event.code === "Space" &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.metaKey &&
+          !(event.target instanceof HTMLInputElement) &&
+          !(event.target instanceof HTMLSelectElement) &&
+          !event.target.isContentEditable
+        ) {
           event.preventDefault();
-          if (event.repeat || sceneCompleted || !running || document.hidden) return;
+          if (event.repeat || sceneCompleted || !running || document.hidden)
+            return;
           if (audio.paused) {
             if ($("chart-editor").hidden === false) playMusic();
             else if (!started) startDance();
@@ -38577,6 +38751,10 @@ void main() {
         }
       }
       $("serial-button").onclick = async () => {
+        if (!embedded) {
+          $("wheel-settings-button").click();
+          return;
+        }
         if (embedded) {
           parent.postMessage({ type: "midge-wheel-admin-toggle" }, origin);
           return;
@@ -39079,6 +39257,7 @@ void main() {
           Math.max(0.001, unit / 2000),
           unit * 40,
         );
+
         camera.setViewOffset(
           CONFIG.width,
           CONFIG.height,
@@ -39100,10 +39279,12 @@ void main() {
         camera.lookAt(center.x, center.y - unit * 0.025, center.z);
         createMountainBackdrop(box);
         ready = true;
+        window.midgeSceneHealth?.ready();
         dirty = true;
         readyAt = performance.now();
         status.textContent = "";
         status.hidden = true;
+        if (running && !started) startDance();
       }
       function drawUI(now) {
         if (now - fpsAt >= 1000) {
@@ -39147,6 +39328,7 @@ void main() {
         }
         drawUI(now);
         renderRhythm(now);
+
         requestAnimationFrame(loop);
       }
       // Optional console/automated-input hook; still uses the exact production CSV accumulator.
@@ -39203,5 +39385,7 @@ void main() {
         $("intro").hidden = true;
       });
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=scene17-shared1"></script>
   </body>
 </html>

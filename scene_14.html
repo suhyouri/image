@@ -1,6 +1,12 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>하늘을 비난하기 · This Midge</title>
@@ -425,9 +431,42 @@
           50.2% 14%
         );
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #wheel-controller {
+        color: #fff;
+      }
     </style>
-  </head>
-  <body>
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
     <div id="display-frame">
       <main id="screen" tabindex="-1" aria-label="하늘을 비난하기">
         <div id="scene">
@@ -490,7 +529,7 @@
           </h1>
           <p
             id="controls-guide"
-            aria-label="하, 오른쪽 손가락질하기. 상 빨리감기"
+            aria-label="왼손: 타임바. 오른손: 손가락질"
             hidden
           >
             <canvas aria-hidden="true"></canvas>
@@ -510,10 +549,18 @@
           <p id="status" class="sr-only" aria-live="polite"></p>
           <audio
             id="song"
-            src="./scenes/scene_14/plssky.mp3"
+            src="./scenes/scene_14/plssky.flac"
             preload="auto"
           ></audio>
         </div>
+        <button
+          id="wheel-settings-button"
+          type="button"
+          aria-controls="wheel-controller"
+          hidden
+        >
+          핸들 연결
+        </button>
       </main>
     </div>
     <script src="./assets/main/display.js"></script>
@@ -524,12 +571,12 @@
       "use strict";
 
       (() => {
-        const rubbingSound = new Audio("./scenes/scene_14/rubbing_short.aac");
+        const rubbingSound = window.midgeSound.audio(
+          "./scenes/scene_14/rubbing_short.flac",
+        );
         rubbingSound.preload = "auto";
         rubbingSound.loop = true;
-        rubbingSound.volume = 0.5;
         const song = document.getElementById("song");
-        song.volume = 0.45;
         const canvas = document.getElementById("lyrics");
         const context = canvas.getContext("2d");
         const hand = document.getElementById("hand");
@@ -555,7 +602,7 @@
         const apologyTitleHold = 3;
         const apologyControlsHold = 6;
         const apologyDialogueStart = apologyTitleHold + apologyControlsHold;
-        const apologyControlsText = "←·↑ 왼손   ↓·→ 오른손";
+        const apologyControlsText = "왼손: 상하   오른손: 상하";
         const apologyCaptions = [
           [apologyDialogueStart, "죄송합니다."],
           [apologyDialogueStart + 5, "제가 기도했는데 왜 안 받아주시는지. . ."],
@@ -605,7 +652,7 @@
         const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
         const titleHold = 1.8;
         const guideHold = 4;
-        const controlsGuideText = "↓ → 손가락질하기  ↑ 빨리감기";
+        const controlsGuideText = "왼손: 시간이동   오른손: 손가락질";
         const lineHeight = 76;
         const scrollDuration = 0.46;
         const countdownLead = 3;
@@ -626,9 +673,14 @@
         const handLimit = 20;
         const playReach = 42;
         const fastForwardStep = 5;
-        const wheelFastForwardSpeed = 5;
+        const wheelSeekSeconds = 10;
+        const wheelSeekDegrees = 90;
+        let wheelSeekStart = null, wheelSeekSequence = null;
+        let wheelSeekTravel = 0;
+        const wheelSeekTimeout = 1000;
+        let wheelSeekLastInput = null;
         const prayerSpeed = 3;
-        const prayerTarget = 6;
+        const prayerTarget = 4;
         const prayerStroke = 5;
         const prayerStartTime = apologyCaptions.at(-1)[0] + 6;
         const wheelTimeout = 160;
@@ -813,6 +865,8 @@
           rubbingSound.pause();
           handKeys.clear();
           lastWheelTime = -Infinity;
+          wheelSeekStart = null;
+          wheelSeekTravel = 0;
         }
 
         function startApology() {
@@ -1008,19 +1062,64 @@
           }
         }
 
-        function fastForwardWithWheel(time, dt) {
-          if (
-            timeline.hidden ||
-            !Number.isFinite(song.duration) ||
-            time - lastWheelTime > wheelTimeout
-          )
+        function seekSong(seconds) {
+          if (!Number.isFinite(song.duration)) return;
+          const target = Math.max(0, Math.min(song.duration, seconds));
+          song.currentTime = target;
+          syncTimeline();
+          draw(target);
+        }
+
+        window.midgeScene14Seek = {
+          get diagnostics() {
+            return {
+              phase, running, intro: hasIntro, timelineVisible: !timeline.hidden,
+              time: song.currentTime, duration: song.duration,
+              thresholdDegrees: wheelSeekDegrees, stepSeconds: wheelSeekSeconds,
+              pendingDegrees: wheelSeekTravel, input: wheelSeekLastInput,
+            };
+          },
+        };
+
+        function seekWithWheel(input) {
+          wheelSeekLastInput = {
+            raw: input.leftRawDegrees ?? null,
+            calibrated: input.leftDegrees ?? null,
+            sequence: input.angleSequence ?? null,
+          };
+          // Physical test after media seeking was fixed: clockwise increases the raw angle.
+          // Older parent pages only provide the calibrated outward-positive angle.
+          const clockwiseDegrees = Number.isFinite(input.leftRawDegrees)
+            ? input.leftRawDegrees : -input.leftDegrees;
+          if (phase !== "song" || timeline.hidden || !Number.isFinite(song.duration) ||
+              !Number.isFinite(clockwiseDegrees)) {
+            wheelSeekStart = null;
+            wheelSeekTravel = 0;
             return;
-          const direction = wheelInput.left;
-          if (direction <= 0.23) return;
-          song.currentTime = Math.min(
-            song.duration,
-            song.currentTime + direction * wheelFastForwardSpeed * dt,
-          );
+          }
+          const continuous = performance.now() - lastWheelTime <= wheelSeekTimeout &&
+            wheelSeekSequence === input.angleSequence;
+          wheelSeekSequence = input.angleSequence;
+          if (!continuous || wheelSeekStart === null) {
+            wheelSeekStart = clockwiseDegrees;
+            wheelSeekTravel = 0;
+            return;
+          }
+          const delta = clockwiseDegrees - wheelSeekStart;
+          wheelSeekStart = clockwiseDegrees;
+          // A reset or an impossible one-frame jump must not skip through the song.
+          if (Math.abs(delta) > 180) {
+            wheelSeekTravel = 0;
+            return;
+          }
+          if (Math.abs(delta) < 1e-8) return;
+          if (Math.sign(delta) !== Math.sign(wheelSeekTravel)) wheelSeekTravel = 0;
+          wheelSeekTravel += delta;
+          const steps = Math.floor((Math.abs(wheelSeekTravel) + 1e-8) / wheelSeekDegrees);
+          if (!steps) return;
+          const direction = Math.sign(wheelSeekTravel);
+          wheelSeekTravel -= direction * steps * wheelSeekDegrees;
+          seekSong(song.currentTime + direction * steps * wheelSeekSeconds);
         }
 
         function frame(time) {
@@ -1056,12 +1155,13 @@
           }
           if (!hasIntro) {
             movePointingHand(time, dt);
-            fastForwardWithWheel(time, dt);
+
           }
           if (!song.paused) draw(song.currentTime);
           scheduleFrame();
         }
 
+        window.addEventListener("midge-audio-input", startFromGesture);
         function startFromGesture() {
           if (
             !running ||
@@ -1096,11 +1196,7 @@
             !timeline.hidden &&
             Number.isFinite(songPosition.valueAsNumber)
           ) {
-            song.currentTime = Math.max(
-              song.currentTime,
-              Math.min(song.duration, songPosition.valueAsNumber),
-            );
-            syncTimeline();
+            seekSong(songPosition.valueAsNumber);
           }
         });
         window.addEventListener("keydown", (event) => {
@@ -1141,10 +1237,7 @@
           if (!timeline.hidden && event.key === "ArrowUp") {
             event.preventDefault();
             if (!event.repeat) {
-              song.currentTime = Math.min(
-                song.duration,
-                song.currentTime + fastForwardStep,
-              );
+              seekSong(song.currentTime + fastForwardStep);
             }
             return;
           }
@@ -1191,11 +1284,7 @@
           refreshPlayback();
         });
         window.addEventListener("message", (event) => {
-          if (
-            standalone ||
-            event.source !== window.parent ||
-            event.origin !== parentOrigin
-          )
+          if (event.source !== window.parent || event.origin !== parentOrigin)
             return;
           if (event.data?.type === "midge-mini-state") {
             running = event.data.running === true;
@@ -1214,6 +1303,7 @@
               left: Math.max(-1, Math.min(1, left)),
               right: Math.max(-1, Math.min(1, right)),
             };
+            seekWithWheel(event.data);
             lastWheelTime = performance.now();
           }
         });
@@ -1253,6 +1343,7 @@
             fontReady = true;
             title.hidden = false;
             if (song.error) showPlaybackError();
+          window.midgeSceneHealth?.ready();
             scheduleFrame();
           })
           .catch(() => {
@@ -1261,5 +1352,7 @@
           });
       })();
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=seek90-3"></script>
   </body>
 </html>

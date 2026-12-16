@@ -7,12 +7,20 @@
     <title>이 미지 this midge(2026)</title>
     <link
       rel="icon"
-      type="image/png"
-      href="./scenes/shared/favicon-32.png"
-      sizes="32x32"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
     />
-    <link rel="stylesheet" href="./assets/main/game.css?v=caption-border2" />
-  </head>
+    <link rel="stylesheet" href="./assets/main/game.css?v=ending-fade2" />
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?v=scene-level2"></script>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+      <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
   <!-- data-show-intro-on-load: 첫 접속 시 인트로 표시 (on/off) -->
   <!-- data-idle-intro-seconds: 탐색 중 무입력 시 인트로로 복귀할 초 (intro가 on일 때만 적용, 0이면 끔). 장면·텍스트 시간 제외 -->
   <!-- data-play-tutorial: 인트로를 시작하면 튜토리얼 재생 (on/off) -->
@@ -22,12 +30,14 @@
   <!-- data-time-attack: 시간 제한과 왼쪽 타임바 (on/off) -->
   <body
     data-show-intro-on-load="on"
-    data-idle-intro-seconds="0"
-    data-play-tutorial="off"
-    data-wheel-settings="on"
-    data-wheel-max-speed="720"
-    data-transition-trigger="off"
-    data-time-attack="off"
+    data-idle-intro-seconds="30"
+    data-play-tutorial="on"
+    data-wheel-settings="off"
+    data-sound="off"
+    data-wind="off"
+    data-wheel-max-speed="360"
+    data-transition-trigger="on"
+    data-time-attack="on"
   >
     <div id="display-frame">
       <div id="screen" tabindex="-1" aria-label="화면 크기에 맞춘 게임 화면">
@@ -72,7 +82,7 @@
           <canvas id="title-pixels" aria-hidden="true"></canvas>
         </h1>
         <nav id="game-controls" aria-label="게임 메뉴">
-          <button
+          <!-- <button
             id="home-button"
             type="button"
             aria-label="다시 시작하기"
@@ -88,7 +98,7 @@
                 d="M6 2h5v1h2v2h1v6h-1v2h-2v1H6v-1H4v-2h2v1h5v-1h1V5h-1V4H6v1H5v1h2v2H2V3h2v2h1V3h1z"
               />
             </svg>
-          </button>
+          </button> -->
           <button id="chapter-preview-button" type="button" hidden>
             2단계 전환 테스트
           </button>
@@ -153,6 +163,7 @@
           tabindex="-1"
           hidden
         ></iframe>
+        <div id="sound-meter-slot"></div>
         <button
           id="wheel-settings-button"
           type="button"
@@ -202,6 +213,8 @@
           title="1단계에서 2단계로 넘어가는 장면"
           hidden
         ></iframe>
+        <div id="home-fade" hidden aria-hidden="true"></div>
+        <div id="ending-fade" hidden aria-hidden="true"></div>
         <canvas id="transition-overlay" aria-hidden="true" hidden></canvas>
       </div>
     </div>
@@ -211,17 +224,18 @@
     <script src="./assets/fonts/bitmap-text.js"></script>
     <script src="./assets/main/story-text.js"></script>
     <script src="./assets/main/settings.js"></script>
-    <script src="./assets/main/life.js?v=overload-respawn2"></script>
-    <script src="./assets/main/minigame-manager.js?v=life-gain1"></script>
-    <script src="./assets/main/world.js?v=white-snake-restored29"></script>
-    <script src="./assets/main/wind.js?v=persistent-wind1"></script>
-    <script src="./assets/main/home.js?v=instant-title1"></script>
+    <script src="./assets/main/life.js?v=quote-yellow1"></script>
+    <script src="./assets/main/minigame-manager.js?v=scene-ui-clean1"></script>
+    <script src="./assets/main/world.js?v=ending-intro-return2"></script>
+    <script src="./assets/main/wind.js?v=automatic-start1"></script>
+    <script src="./assets/main/home.js?v=optional-home-button1"></script>
     <script src="./assets/main/dither.js"></script>
     <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
-    <script src="./assets/main/wheel-controller.js?v=wheel-direction2"></script>
+    <script src="./assets/main/wheel-controller.js?v=seek90-3"></script>
+    <script src="./assets/main/kiosk-health.js?v=recovery1"></script>
     <script src="./assets/main/flight.js?v=overload-respawn2"></script>
     <script src="./assets/main/idle-intro.js?v=respawn2"></script>
     <script src="./assets/main/scene-sound.js"></script>
-    <script src="./assets/main/background-audio.js?v=dialogue-fade6"></script>
+    <script src="./assets/main/background-audio.js?v=level-meter1"></script>
   </body>
 </html>

@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>통증을 설명하기 · This Midge</title>
@@ -204,9 +206,40 @@
         image-rendering: pixelated;
         filter: brightness(0.08);
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #wheel-controller { color: #fff; }
     </style>
-  </head>
-  <body>
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene question="on" data-sound="off">
     <div id="display-frame">
       <main id="screen" tabindex="-1" aria-label="통증을 설명하기">
         <div id="scene">
@@ -242,6 +275,7 @@
             </div>
           </section>
         </div>
+        <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
       </main>
     </div>
     <audio
@@ -261,41 +295,96 @@
       loop
     ></audio>
     <script src="./assets/main/display.js"></script>
+    <script src="./assets/main/scene-session.js"></script>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
-    <!-- scene_13 문구: 아래 값만 수정하면 제목·대사·단어·안내가 바뀝니다. -->
+    <!-- scene_13 문구: 아래 값만 수정하면 제목·대사·단어·안내가 바뀝니다.
+      attempts[1] = 스네이크 두 번째 스테이지.
+      pairs = 게임판에서 만나는 표현.
+      spokenByWord = "게임판 표현(정확히 일치)": "의사에게 말할 전체 문장".
+      대응표에 없는 표현은 게임판 표현 그대로 출력합니다.
+    -->
     <script id="scene13-texts" type="application/json">
       {
         "title": "통증을 설명하기",
         "scoreQuestion": "지금 느끼는 통증을 0에서 10 사이로 표현하자면 몇이죠?",
         "playQuestion": "느끼는 통증을 설명해 보시겠어요?",
-        "dismissal": ["나쁘지 않은 상태시네요.", "경과를 더 지켜보죠."],
+        "dismissal": [
+          "나쁘지 않은 상태시네요.",
+          "경과를 더 지켜보죠."
+        ],
         "snakeText": "통증을설명하세요",
         "attempts": [
           {
             "pairs": [
-              ["작은손들이서로를잡고있다.", "콕콕찌른다."],
-              ["찌르는것같다.", "뭔가말로하기어렵다."],
-              ["뻐근하다.", "안에뭐가있다."],
-              ["찢어질것같다.", "모르겠다."]
+              [
+                "작은손들이서로를잡고있다.",
+                "콕콕찌른다."
+              ],
+              [
+                "찌르는것같다.",
+                "뭔가말로하기어렵다."
+              ],
+              [
+                "뻐근하다.",
+                "안에뭐가있다."
+              ],
+              [
+                "찢어질것같다.",
+                "모르겠다."
+              ]
             ],
             "targetGroup": 0
           },
           {
             "pairs": [
-              ["찌르는것같다.", "자꾸당긴다."],
-              ["답답하다.", "비튼다."],
-              ["짧다.", "얇은실이있다."],
-              ["뻣뻣하다.", "파고든다."]
+              [
+                "찌르는것같다.",
+                "자꾸당긴다."
+              ],
+              [
+                "답답하다.",
+                "비튼다."
+              ],
+              [
+                "짧다.",
+                "얇은실이있다."
+              ],
+              [
+                "뻣뻣하다.",
+                "파고든다."
+              ]
             ],
-            "targetGroup": 2
+            "targetGroup": 2,
+            "spokenByWord": {
+              "찌르는것같다.": "뭔가 찌르는 것 같아요.",
+              "자꾸당긴다.": "자꾸 당기는 것 같아요.",
+              "답답하다.": "답답해요.",
+              "비튼다.": "뭔가 비트는 것 같아요.",
+              "짧다.": "짧아요.",
+              "얇은실이있다.": "얇은 실이 있는 것 같아요.",
+              "뻣뻣하다.": "뻣뻣해요.",
+              "파고든다.": "뭔가 파고드는 것 같아요."
+            }
           },
           {
             "pairs": [
-              ["자꾸빠진다.", "눌리는 듯하다."],
-              ["묵직하다.", "먹먹하다."],
-              ["뻐근하다.", "시큰하다."],
-              ["화끈거린다.", "따끔거린다."]
+              [
+                "자꾸빠진다.",
+                "눌리는 듯하다."
+              ],
+              [
+                "묵직하다.",
+                "먹먹하다."
+              ],
+              [
+                "뻐근하다.",
+                "시큰하다."
+              ],
+              [
+                "화끈거린다.",
+                "따끔거린다."
+              ]
             ],
             "targetGroup": 1
           }
@@ -312,11 +401,11 @@
         "scoreStatus": "통증 점수 {score}점",
         "guideAvoid": "주변 표현을 피해 단어에 다가가세요.",
         "targetStatus": "{word} 표현이 드러났습니다. 뒤따라 닿으세요.",
-        "gameControls": "← 아래  ↑ 위  ↓ 왼쪽  → 오른쪽",
+        "gameControls": "왼손: 상하   오른손: 좌우",
         "ending": "말하려는 사이에 또 달라졌어요.",
         "correction": "{fragment} 아니, 지금은...",
-        "confirmHint": "←·↑ 이동   → 결정",
-        "scoreControls": "← ↑ 이동   → 결정",
+        "confirmHint": "왼손: 이동   오른손: 선택",
+        "scoreControls": "왼손: 이동   오른손: 선택",
         "confirmLabel": "결정",
         "loading": "장면을 불러오는 중입니다.",
         "loadError": "장면 이미지를 불러오지 못했습니다."
@@ -394,14 +483,12 @@
         const scoreButtons = [];
         let running = standalone;
         const scoreSound = document.getElementById("score-sound");
-        scoreSound.volume = 0.5;
         const scoreConfirmSound = document.getElementById(
           "score-confirm-sound",
         );
-        scoreConfirmSound.volume = 0.5;
         const sceneMusic = document.getElementById("scene-music");
-        sceneMusic.volume = 0.45;
 
+        window.addEventListener("midge-audio-input", syncMusic);
         function syncMusic() {
           if (!running || document.hidden) sceneMusic.pause();
           else if (sceneMusic.paused) sceneMusic.play().catch(() => {});
@@ -431,7 +518,9 @@
         let utterance = null;
         let shownLine = null;
         let wheelActive = false;
-        let wheelScoreStep = -Infinity;
+        const wheelChoiceDegrees = 30;
+        let scoreWheelLeft = null, scoreWheelRight = null;
+        let scoreWheelAt = -Infinity, scoreWheelSequence = null, scoreWheelMode = null;
         let swipe;
 
         function label(element, text) {
@@ -743,7 +832,7 @@
         function beginPlay() {
           mode = "game";
           sceneMusic.pause();
-          sceneMusic.src = "./scenes/scene_13/urgent-long.aac";
+          sceneMusic.src = "./scenes/scene_13/urgent-long.flac";
           sceneMusic.loop = true;
           syncMusic();
           accumulator = attemptIndex = 0;
@@ -852,6 +941,11 @@
           }
         }
 
+        function spokenForWord(word) {
+          const mapping = attempts[attemptIndex].spokenByWord;
+          return mapping?.[word] ?? word;
+        }
+
         function moveSnake() {
           const [dx, dy] = directions[pendingTurn];
           const head = {
@@ -870,16 +964,6 @@
             word.cells.some((part) => sameCell(head, part)),
           );
           if (!touched) return;
-          const phrases = {
-            "찌른다.": "찌르려 해요",
-            "조인다.": "조이려 해요",
-            "누른다.": "누르려 해요",
-            "비튼다.": "비틀려 해요",
-            "잡아당긴다.": "잡아당기려 해요",
-            "긁는다.": "긁으려 해요",
-            "당긴다.": "당기려 해요",
-            "파고든다.": "파고들려 해요",
-          };
           const lines =
             attemptIndex === 0
               ? [
@@ -891,7 +975,7 @@
                 ? [
                     [
                       "patient",
-                      `뭔가 ${phrases[touched.text] || touched.text}`,
+                      spokenForWord(touched.text),
                     ],
                     ["doctor", "좀 더 자세히 설명해보시겠어요?"],
                     ["patient", "제 말은,,,"],
@@ -972,9 +1056,11 @@
         }
 
         function freezeScene() {
+          if (finished) return;
           finished = true;
           running = false;
           syncMusic();
+          window.midgeScene.complete(afterUtteranceHold * 1000);
         }
 
         function advanceUtterance(dt) {
@@ -1088,7 +1174,14 @@
           swipe = null;
         });
 
-        function handleWheels(left, right) {
+        function handleWheels(left, right, angles = {}) {
+          // Intro captions advance on time alone; accept wheels only during play.
+          if (mode !== "score" && mode !== "game") {
+            wheelActive = false;
+            scoreWheelAt = -Infinity;
+            scoreWheelMode = null;
+            return;
+          }
           if (
             ![left, right].every(
               (value) => Number.isFinite(value) && Math.abs(value) <= 1,
@@ -1098,47 +1191,76 @@
           const now = performance.now();
           const leftOn = Math.abs(left) > 0.23;
           const rightOn = Math.abs(right) > 0.23;
-          if (!leftOn && !rightOn) {
+          if (mode !== "score") scoreWheelMode = mode;
+          if (mode !== "score" && !leftOn && !rightOn) {
             wheelActive = false;
             return;
           }
-          if (mode === "score" && leftOn && rightOn) {
-            confirmScore();
-          } else if (mode === "score" && now - wheelScoreStep >= 235) {
-            wheelScoreStep = now;
-            setScore(score + (rightOn ? 1 : -1));
+          if (mode === "score") {
+            const { leftDegrees, rightDegrees, angleSequence } = angles;
+            if (![leftDegrees, rightDegrees].every(Number.isFinite)) {
+              scoreWheelAt = -Infinity;
+              return;
+            }
+            const continuous = now - scoreWheelAt <= 160 &&
+              scoreWheelSequence === angleSequence && scoreWheelMode === mode;
+            scoreWheelAt = now;
+            scoreWheelSequence = angleSequence;
+            scoreWheelMode = mode;
+            if (!continuous) {
+              scoreWheelLeft = leftDegrees;
+              scoreWheelRight = rightDegrees;
+              return;
+            }
+            const leftReady = Math.abs(leftDegrees - scoreWheelLeft) >= wheelChoiceDegrees - 1e-8;
+            if (leftReady) {
+              const delta = leftDegrees - scoreWheelLeft;
+              const steps = Math.floor((Math.abs(delta) + 1e-8) / wheelChoiceDegrees);
+              setScore(score + Math.sign(delta) * steps);
+              scoreWheelLeft += Math.sign(delta) * steps * wheelChoiceDegrees;
+            }
+            scoreWheelRight = Math.min(scoreWheelRight, rightDegrees);
+            if (rightDegrees - scoreWheelRight >= wheelChoiceDegrees - 1e-8) {
+              scoreWheelRight = rightDegrees;
+              confirmScore();
+            }
           } else if (
             mode === "game" &&
             !utterance &&
-            !wheelActive &&
-            leftOn !== rightOn
+            (leftOn || rightOn)
           ) {
-            turn((movement + (rightOn ? 1 : 3)) % directions.length);
+            const vertical = leftOn && (!rightOn || Math.abs(left) >= Math.abs(right));
+            turn(vertical ? (left > 0 ? 1 : 3) : (right > 0 ? 0 : 2));
           }
           wheelActive = true;
         }
 
         window.addEventListener("message", (event) => {
           if (
-            standalone ||
             event.source !== window.parent ||
             event.origin !== origin
           )
             return;
           if (event.data?.type === "midge-mini-state") {
             running = event.data.running === true && !finished;
+            scoreWheelAt = -Infinity;
             syncMusic();
             lastTime = undefined;
             wheelActive = false;
             swipe = null;
-          } else if (running && event.data?.type === "midge-wheel-input") {
-            handleWheels(event.data.left, event.data.right);
+          } else if (running && !document.hidden && event.data?.type === "midge-wheel-input") {
+            handleWheels(event.data.left, event.data.right, event.data);
           }
         });
         document.addEventListener("visibilitychange", () => {
           syncMusic();
           lastTime = undefined;
           swipe = null;
+          wheelActive = false;
+          scoreWheelAt = -Infinity;
+        });
+        window.addEventListener("blur", () => {
+          scoreWheelAt = -Infinity;
           wheelActive = false;
         });
 
@@ -1153,9 +1275,16 @@
           .then(([, , pointerImage]) => {
             drawFinger(pointerImage);
             loading.hidden = true;
-            title.hidden = false;
-            mode = "title";
             phaseTime = 0;
+            if (document.body.getAttribute("question") === "off") {
+              title.hidden = true;
+              scorePanel.hidden = true;
+              beginPlay();
+            } else {
+              title.hidden = false;
+              mode = "title";
+            }
+          window.midgeSceneHealth?.ready();
             requestAnimationFrame(frame);
           })
           .catch(() => {
@@ -1163,5 +1292,7 @@
           });
       })();
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=scene-focus1"></script>
   </body>
 </html>

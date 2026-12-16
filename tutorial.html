@@ -9,6 +9,11 @@
       * {
         box-sizing: border-box;
       }
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
       body {
         margin: 0;
         min-height: 100vh;
@@ -20,6 +25,7 @@
       }
       main {
         position: relative;
+        overflow: hidden;
         width: min(100vw, calc(100dvh * 1024 / 600), 1024px);
         aspect-ratio: 1024 / 600;
         container-type: inline-size;
@@ -72,6 +78,7 @@
         background: #ff84d3;
       }
       #eye-caption {
+        max-width: 90%;
         position: absolute;
         left: 50%;
         bottom: 6%;
@@ -81,8 +88,24 @@
         background: #000;
       }
       #eye-caption canvas {
+        max-width: 100%;
+        object-fit: contain;
         width: auto;
         height: 3.515625cqw;
+      }
+      /* These two narration lines use exactly the opening text's centered layout. */
+      #eye-caption.intro-text {
+        inset: 0;
+        max-width: none;
+        transform: none;
+        padding: 0;
+        display: grid;
+        place-items: center;
+      }
+      #eye-caption.intro-text canvas {
+        height: 3.515625cqw;
+        width: auto;
+        max-width: none;
       }
       #eye-caption.chapter-title {
         top: 50%;
@@ -118,8 +141,19 @@
         display: none !important;
       }
     </style>
-  </head>
-  <body>
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?v=scene-level2"></script>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-sound="off">
+    <audio id="page-music" src="./assets/audio/tutorial.wav" preload="auto" loop></audio>
+    <script src="./assets/main/page-music.js"></script>
     <main aria-label="하루살이 비행 연습" aria-describedby="controls">
       <canvas id="scene" width="1024" height="600" aria-hidden="true"></canvas>
       <p id="opening"><canvas aria-hidden="true"></canvas></p>
@@ -228,6 +262,41 @@
       let time = 0;
       let distanceToStamp = 0;
 
+      const GUIDE_IDLE_MS = 30000;
+      let guideIdleTimer = null, lastGuideInput = 0, lastGuideArm = -Infinity;
+      let returningToIntro = false;
+      function clearGuideIdle() {
+        clearTimeout(guideIdleTimer); guideIdleTimer = null;
+      }
+      function onInputGuide() {
+        return step >= 0 && step < instructions.length - 1;
+      }
+      function armGuideIdle(delay = GUIDE_IDLE_MS) {
+        clearGuideIdle();
+        guideIdleTimer = setTimeout(() => {
+          guideIdleTimer = null;
+          if (!onInputGuide() || !running || document.hidden || returningToIntro) return;
+          const remaining = GUIDE_IDLE_MS - (performance.now() - lastGuideInput);
+          if (remaining > 0) { armGuideIdle(remaining); return; }
+          returningToIntro = true;
+          running = false;
+          keys.clear(); wheelInput.time = -Infinity;
+          window.midgePageMusic.setPlaying(false);
+          if (embedded)
+            parent.postMessage({type:'midge-tutorial-idle'}, targetOrigin);
+          else location.replace('./intro.html');
+        }, delay);
+        lastGuideArm = performance.now();
+      }
+      function guideActivity(force = false) {
+        if (!onInputGuide() || !running || document.hidden || returningToIntro) return;
+        lastGuideInput = performance.now();
+        // Stationary serial packets never count as input; continuous motion rearms at most once/sec.
+        if (force || guideIdleTimer === null || lastGuideInput - lastGuideArm >= 1000)
+          armGuideIdle();
+      }
+      addEventListener('pagehide', clearGuideIdle, {once:true});
+
       const eyeOpening = document.getElementById("eye-opening");
       const eyeImage = eyeOpening.querySelector("img");
       const eyePixel = document.getElementById("eye-pixel");
@@ -285,6 +354,7 @@
       ];
 
       function typeEyeCaption(text) {
+        eyeCaption.classList.toggle("intro-text", text === eyeLines[1] || text === eyeLines[2]);
         eyeCaptionLabel.textContent = text;
         return new Promise((resolve) =>
           window.midgeBitmapText.type([[eyeCaptionText, text]], resolve),
@@ -578,7 +648,10 @@
       }
 
       function showStep(index) {
+        clearGuideIdle();
         step = index;
+        guideActivity(true);
+        window.midgePageMusic.setPlaying(running);
         practiced = 0;
         opening.hidden = true;
         caption.hidden = false;
@@ -795,12 +868,15 @@
           return;
         event.preventDefault();
         keys.add(event.key);
+        guideActivity();
       });
       window.addEventListener("keyup", (event) => keys.delete(event.key));
       window.addEventListener("blur", () => keys.clear());
       document.addEventListener("visibilitychange", () => {
         keys.clear();
         lastTime = undefined;
+        clearGuideIdle();
+        if (!document.hidden) guideActivity(true);
       });
       window.addEventListener("message", (event) => {
         if (
@@ -815,6 +891,8 @@
           Number.isFinite(message.left) &&
           Number.isFinite(message.right)
         ) {
+          if (Math.max(Math.abs(message.left), Math.abs(message.right)) > 0.03)
+            guideActivity();
           wheelInput = {
             left: message.left,
             right: message.right,
@@ -822,6 +900,9 @@
           };
         } else if (message?.type === "midge-mini-state") {
           running = message.running === true;
+          clearGuideIdle();
+          if (running) guideActivity(true);
+          window.midgePageMusic.setPlaying(running && step >= 0);
           keys.clear();
           wheelInput.time = -Infinity;
           lastTime = undefined;

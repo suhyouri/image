@@ -1,5 +1,5 @@
 'use strict';
-window.midgeChapterCaptions = ({ captions, introTitle, endingTitle, typeIntroTitle = true, maxLineLength = 24, beforeCaptions, beforeCaption, beforeEnding, preview, subtitleRenderer = window.midgeBitmapText, titleRenderer = window.midgeBitmapText, introRenderer = titleRenderer, onComplete }) => {
+window.midgeChapterCaptions = ({ music, captions, introTitle, endingTitle, typeIntroTitle = true, introTitleHoldMs = 2000, maxLineLength = 24, beforeIntro, beforeCaptions, beforeCaption, beforeEnding, preview, subtitleRenderer = window.midgeBitmapText, titleRenderer = window.midgeBitmapText, introRenderer = titleRenderer, onComplete }) => {
   const subtitles = document.getElementById('subtitles');
   const chapterTitle = document.getElementById('chapter-title');
   const origin = location.protocol === 'file:' ? '*' : location.origin;
@@ -45,17 +45,17 @@ window.midgeChapterCaptions = ({ captions, introTitle, endingTitle, typeIntroTit
     return Math.max(1400, rows.reduce((total, row) => total + row.length, 0) * 45);
   }
 
-  async function showTitle(text, typed = true, renderer = titleRenderer, kind = 'ending') {
+  async function showTitle(text, typed = true, renderer = titleRenderer, kind = 'ending', holdMs = 2000) {
     subtitles.hidden = true;
     chapterTitle.hidden = false;
     chapterTitle.dataset.titleKind = kind;
     await renderCaption(chapterTitle, wrapCaption(text, 30), typed, renderer);
-    await hold(2000);
+    await hold(holdMs);
     chapterTitle.hidden = true;
   }
 
   async function playCaptions() {
-    if (introTitle) await showTitle(introTitle, typeIntroTitle, introRenderer, 'intro');
+    if (introTitle) await showTitle(introTitle, typeIntroTitle, introRenderer, 'intro', introTitleHoldMs);
     await beforeCaptions?.();
     subtitles.hidden = false;
     for (const text of captions) {
@@ -70,6 +70,8 @@ window.midgeChapterCaptions = ({ captions, introTitle, endingTitle, typeIntroTit
   }
 
   async function play() {
+    await beforeIntro?.();
+    music?.fadeIn();
     if (preview) {
       const pages = captions.flatMap(text =>
         pagesFor(text).map(rows => ({ text, rows, hold: readingTime(rows) }))
@@ -78,6 +80,7 @@ window.midgeChapterCaptions = ({ captions, introTitle, endingTitle, typeIntroTit
     } else {
       await playCaptions();
     }
+    if (window.parent === window) music?.fadeOut();
     await onComplete?.();
     if (window.parent !== window) {
       window.parent.postMessage({ type: 'midge-chapter-transition-ended' }, origin);

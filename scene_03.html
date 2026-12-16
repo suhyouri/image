@@ -1,6 +1,12 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>집에서 재활운동 · This Midge</title>
@@ -48,39 +54,95 @@
       #error[hidden] {
         display: none;
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #wheel-controller {
+        color: #fff;
+      }
     </style>
-  </head>
-  <body>
-    <main aria-label="집에서 재활운동" aria-describedby="instructions">
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+      <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
+    <main
+      id="screen"
+      aria-label="집에서 재활운동"
+      aria-describedby="instructions"
+    >
       <canvas id="scene" width="1024" height="600" aria-hidden="true"></canvas>
       <p class="sr-only" id="instructions">
-        위 방향키를 누르는 동안 팔이 돌아갑니다. 90도 이상 돌린 뒤 어깨에 무리가
-        가기 전에 오른쪽 방향키를 눌러 멈추면 성공입니다.
+        오른쪽 핸들을 돌리는 동안 팔이 돌아갑니다. 왼쪽 핸들을 30도 이상
+        돌리면 정지를 요청합니다. 팔이 90도 미만이면 안내 후 같은 회차를
+        계속합니다. 다섯 회 중 두 회는 360도까지 돌려야 성공하고,
+        나머지 세 회는 90도 이상에서 어깨에 무리가 가기 전에 멈춰야 성공합니다.
       </p>
       <p class="sr-only" id="status" role="status"></p>
       <p id="error" role="alert" hidden>
         재활운동 이미지를 열 수 없어요. scenes 폴더에 PNG 파일이 있는지 확인해
         주세요.
       </p>
+      <button
+        id="wheel-settings-button"
+        type="button"
+        aria-controls="wheel-controller"
+        hidden
+      >
+        핸들 연결
+      </button>
     </main>
     <audio
       id="scene-music"
       src="./scenes/scene_03/bg_0.wav"
-      autoplay
+      preload="auto"
       loop
     ></audio>
     <audio
       id="movement-sound"
-      src="./scenes/scene_03/start.aac"
+      src="./scenes/scene_03/start.flac"
       preload="auto"
     ></audio>
-    <audio id="movement-middle-1" src="./scenes/scene_03/middle.aac" preload="auto" loop></audio>
+    <audio
+      id="movement-middle-1"
+      src="./scenes/scene_03/middle.flac"
+      preload="auto"
+      loop
+    ></audio>
     <audio
       id="injury-sound"
-      src="./scenes/scene_03/ripping_00.aac"
+      src="./scenes/scene_03/ripping_00.flac"
       preload="auto"
     ></audio>
-    <audio id="injury-sound-alt" src="./scenes/scene_03/ripping_01.aac" preload="auto"></audio>
+    <audio
+      id="injury-sound-alt"
+      src="./scenes/scene_03/ripping_01.flac"
+      preload="auto"
+    ></audio>
     <audio
       id="success-sound"
       src="./scenes/scene_03/effect-2-success.wav"
@@ -132,12 +194,13 @@
       ];
       const captions = {
         title: "집에서 재활운동",
-        raise: "↑ 팔 돌리기   → 멈추기",
+        raise: "왼손: 정지   오른손: 이동",
         caution: "팔을 360도로 돌리는게 도움이 된다던데...",
         hit: "한 번 더 해볼까?",
         fullRotation: "끝까지 돌렸다.",
         fullRotationAgain: "한 번만 더 해볼까?",
-        early: "조금 더 돌려야 한다.",
+        early: "조금 더 가서 멈춰야 한다.",
+        stoppedFullRotation: "더 돌릴 수 있었을까..?",
         injury: "어깨에 무리가 간 것 같다.",
         complete: "오늘의 운동",
         satisfied: "만족스럽다.",
@@ -905,12 +968,18 @@ SOFTWARE.
       let phaseTime = 0;
       let lastFrame = null;
       let holdingUp = false;
+      let sceneRunning = true;
+      let wheelDriving = false;
+      let wheelReceived = -Infinity;
+      const stopDegrees = 30;
+      let leftDegrees = null, stopStart = null, wheelAngleSequence = null;
       let angle = 0;
       let injuryAngle = fullRotationRounds[0] ? Infinity : randomInjuryAngle();
       let thoughtTime = 0;
       let attempt = 0;
       let successes = 0;
       let feedback = "";
+      let earlyStopHintTime = 0;
       let currentThought = "";
       let thoughtSlot = -1;
       function bitmap(value, x, y, scale, opacity = 1, ink = color) {
@@ -945,6 +1014,7 @@ SOFTWARE.
       }
 
       function changePhase(next) {
+        stopStart = null;
         phase = next;
         phaseTime = 0;
       }
@@ -954,18 +1024,26 @@ SOFTWARE.
           minInjuryAngle + Math.random() * (maxInjuryAngle - minInjuryAngle)
         );
       }
-
+      //볼륨 volume
+      const backgroundMusicGain = 5; // 배경음악 배율. 1 = 원래 크기, 2 = 2배, 3 = 3배
+      const effectGain = {
+        movement: 1, // 팔 움직임 효과음 배율
+        success: 1, // 성공 효과음 배율
+        injury: 2, // 부상 효과음 배율
+      };
       const sceneMusic = document.getElementById("scene-music");
       const movementSound = document.getElementById("movement-sound");
       const successSound = document.getElementById("success-sound");
-      const injurySounds = ["injury-sound", "injury-sound-alt"].map(id => document.getElementById(id));
-      sceneMusic.volume = 1;
-      const movementVolume = 0.5;
-      for (const sound of injurySounds) sound.volume = 0.3;
-      successSound.volume = 0.1; // 성공음 2%
+      const injurySounds = ["injury-sound", "injury-sound-alt"].map((id) =>
+        document.getElementById(id),
+      );
+      const movementVolume = 1;
 
+      window.addEventListener("midge-audio-input", resumeMusic);
       function resumeMusic() {
-        if (sceneMusic.paused) sceneMusic.play().catch(() => {});
+        window.midgeSound
+          .playEffect(sceneMusic, backgroundMusicGain)
+          .catch(() => {});
       }
 
       const middleOne = document.getElementById("movement-middle-1");
@@ -977,15 +1055,18 @@ SOFTWARE.
         currentClip = clip;
         clip.currentTime = 0;
         clip.volume = 0;
-        clip.play().catch(() => {});
+        window.midgeSound.playEffect(clip, effectGain.movement).catch(() => {});
       }
 
       function updateMovementMix(dt) {
-        if (currentClip === movementSound && (currentClip.ended ||
-            currentClip.duration - currentClip.currentTime <= crossfadeSeconds)) {
+        if (
+          currentClip === movementSound &&
+          (currentClip.ended ||
+            currentClip.duration - currentClip.currentTime <= crossfadeSeconds)
+        ) {
           playMovementClip(middleOne);
         }
-        const step = movementVolume * dt / crossfadeSeconds;
+        const step = (movementVolume * dt) / crossfadeSeconds;
         for (const clip of movementClips) {
           if (clip === currentClip) {
             clip.volume = Math.min(movementVolume, clip.volume + step);
@@ -1007,20 +1088,43 @@ SOFTWARE.
       }
 
       function finishAttempt(message, passed = false) {
+        earlyStopHintTime = 0;
         stopMovement();
         if (passed) {
           successSound.currentTime = 0;
-          successSound.play().catch(() => {});
+          window.midgeSound
+            .playEffect(successSound, effectGain.success)
+            .catch(() => {});
         } else if (message === captions.injury) {
-          const injurySound = injurySounds[Math.floor(Math.random() * injurySounds.length)];
+          const injurySound =
+            injurySounds[Math.floor(Math.random() * injurySounds.length)];
           injurySound.currentTime = 0;
-          injurySound.play().catch(() => {});
+          window.midgeSound
+            .playEffect(injurySound, effectGain.injury)
+            .catch(() => {});
         }
         attempt++;
         if (passed) successes++;
         feedback = message;
         changePhase("feedback");
         status.textContent = message;
+      }
+
+      function requestStop() {
+        if (phase !== "exercise") return false;
+        if (angle < minStopAngle) {
+          earlyStopHintTime = 1.8;
+          status.textContent = captions.early;
+          return false;
+        }
+        if (fullRotationRounds[attempt]) {
+          finishAttempt(captions.stoppedFullRotation);
+        } else if (angle < injuryAngle) {
+          finishAttempt(captions.hit, true);
+        } else {
+          finishAttempt(captions.injury);
+        }
+        return true;
       }
 
       function resultCount() {
@@ -1038,6 +1142,12 @@ SOFTWARE.
       function update(dt) {
         const wasStrained = angle >= minStopAngle;
         phaseTime += dt;
+        if (earlyStopHintTime > 0) {
+          earlyStopHintTime = Math.max(0, earlyStopHintTime - dt);
+          if (earlyStopHintTime === 0 && phase === "exercise") {
+            status.textContent = captions.raise;
+          }
+        }
         if (phase === "end" && phaseTime >= 2) {
           changePhase("end-caption");
           status.textContent = resultCaption();
@@ -1187,7 +1297,11 @@ SOFTWARE.
           const text = summary ? resultCount() : resultCaption();
           const textHeight = 36;
           const titleHeight = summary ? 54 + 12 : 0;
-          const width = Math.max(text.length * textHeight, summary ? captions.complete.length * 54 : 0) + 24;
+          const width =
+            Math.max(
+              text.length * textHeight,
+              summary ? captions.complete.length * 54 : 0,
+            ) + 24;
           const height = titleHeight + textHeight + 16;
           const top = (canvas.height - height) / 2;
           ctx.fillStyle = "#fff";
@@ -1203,6 +1317,11 @@ SOFTWARE.
           );
           if (phase === "exercise") {
             if (angle > 0) drawThought();
+            if (earlyStopHintTime > 0) {
+              ctx.fillStyle = color;
+              ctx.fillRect(48, 504, 928, 66);
+              center(captions.early, 516, 2, "#fff");
+            }
           }
           if (phase === "feedback" && feedback === captions.injury) {
             ctx.fillStyle = color;
@@ -1225,11 +1344,67 @@ SOFTWARE.
         }
       }
 
+      window.addEventListener("message", (event) => {
+        if (event.source !== parent || event.origin !== location.origin) return;
+        const input = event.data;
+        if (input?.type === "midge-mini-state") {
+          sceneRunning = input.running === true;
+          wheelDriving = false;
+          wheelReceived = -Infinity;
+          stopStart = null;
+          silenceMovement();
+          lastFrame = null;
+          return;
+        }
+        if (
+          input?.type !== "midge-wheel-input" ||
+          !sceneRunning ||
+          document.hidden ||
+          !Number.isFinite(input.left) ||
+          !Number.isFinite(input.right)
+        )
+          return;
+        const continuous = performance.now() - wheelReceived <= 160 &&
+          wheelAngleSequence === input.angleSequence;
+        wheelReceived = performance.now();
+        wheelAngleSequence = input.angleSequence;
+        leftDegrees = Number.isFinite(input.leftDegrees) ? input.leftDegrees : null;
+        if (phase !== "exercise") {
+          stopStart = null;
+          return;
+        }
+        if (!continuous || leftDegrees === null || stopStart === null) {
+          stopStart = leftDegrees;
+        }
+        const stopRequested = leftDegrees !== null && stopStart !== null &&
+          Math.abs(leftDegrees - stopStart) >= stopDegrees - 1e-8;
+        if (stopRequested) {
+          stopStart = leftDegrees;
+          if (requestStop()) {
+            wheelDriving = false;
+            return;
+          }
+        }
+        if (Math.abs(input.right) > 0) {
+          if (!holdingUp && angle >= minStopAngle) playMovementClip(middleOne);
+          wheelDriving = true;
+          holdingUp = true;
+          resumeMusic();
+        } else if (wheelDriving) {
+          wheelDriving = false;
+          stopMovement();
+        }
+      });
+
       function tick(time) {
         const dt =
           lastFrame === null ? 0 : Math.min(0.05, (time - lastFrame) / 1000);
         lastFrame = time;
-        if (!document.hidden) {
+        if (wheelDriving && performance.now() - wheelReceived > 160) {
+          wheelDriving = false;
+          stopMovement();
+        }
+        if (sceneRunning && !document.hidden) {
           update(dt);
           updateMovementMix(dt);
           draw();
@@ -1246,9 +1421,8 @@ SOFTWARE.
         if (event.key === "ArrowUp") {
           holdingUp = true;
           if (angle >= minStopAngle) playMovementClip(middleOne);
-        } else if (holdingUp || angle > 0) {
-          const passed = angle >= minStopAngle;
-          finishAttempt(passed ? captions.hit : captions.early, passed);
+        } else {
+          requestStop();
         }
       });
       window.addEventListener("keyup", (event) => {
@@ -1276,13 +1450,17 @@ SOFTWARE.
         .then((assets) => {
           [normalBody, strainedBody, arm] = assets;
           ctx.imageSmoothingEnabled = false;
+          resumeMusic();
           status.textContent = captions.title;
           draw();
+          window.midgeSceneHealth?.ready();
           requestAnimationFrame(tick);
         })
         .catch(() => {
           document.getElementById("error").hidden = false;
         });
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=choice-left20"></script>
   </body>
 </html>

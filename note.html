@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>핸들 채보 녹음 · Scene 17</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#152019;color:#edf4dd;font:16px system-ui,sans-serif;min-height:100svh;display:grid;place-items:center}main{position:relative;width:min(94vw,660px);padding:24px}header,nav,.lanes{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}h1{font-size:26px}p{line-height:1.6}button{font:inherit;cursor:pointer;color:inherit;background:#27392b;border:1px solid #74886e;padding:9px 13px;border-radius:5px}button:disabled{opacity:.45;cursor:default}.lanes{margin:24px 0}.lane{flex:1;text-align:center;border:1px solid #60745e;padding:16px 0;font-size:30px}.on{background:#d3ee90;color:#192012}progress{width:100%;accent-color:#bfe57e}output{display:block;margin:8px 0 16px;font-variant-numeric:tabular-nums}#wheel-controller{position:absolute;z-index:2;right:0;top:70px;background:#213027;padding:14px}#wheel-controller label{display:block}#msg{min-height:1.6em}
+</style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+<body data-wheel-scene data-sound="off"><main id="screen" tabindex="-1">
+<header><h1>핸들 채보 녹음</h1><button id="wheel-settings-button" hidden>핸들 연결</button></header>
+<p>음악에 맞춰 핸들을 돌리세요. 왼손과 오른손 각각 ← →가 왼쪽·오른쪽 회전에 대응해요. 방향키로도 기록할 수 있어요.</p>
+<div class="lanes" aria-label="입력 방향"><span class="lane" aria-label="왼손 왼쪽">←</span><span class="lane" aria-label="왼손 오른쪽">→</span><span class="lane" aria-label="오른손 왼쪽">←</span><span class="lane" aria-label="오른손 오른쪽">→</span></div>
+<progress id="bar" value="0" max="96.725351"></progress><output id="clock"></output>
+<nav><button id="record">녹음 시작</button><button id="stop">정지</button><button id="preview">미리 듣기</button><button id="apply">본편에 적용</button><button id="save">JSON 저장</button></nav>
+<p id="msg" role="status"></p><a href="scene_17.html" style="color:#d3ee90">Scene 17 열기</a>
+<audio id="song" preload="auto" src="scenes/scene_17/hsienching-gently.aac"></audio></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),song=$("song"),duration=96.725351;
+const lanes=[...document.querySelectorAll(".lane")],keys=["ArrowDown","ArrowUp","ArrowLeft","ArrowRight"];
+const draftKey="scene17-recording-v1",chartKey="midge-scene17-chart-v1";
+let notes=[],take=[],mode="idle",seq,at=-Infinity,lastAngles=[];
+const down=new Set(),starts=new Map();
+const hands=[0,1].map(()=>({lane:null,travel:0,moved:-Infinity}));
+try{notes=JSON.parse(localStorage.getItem(draftKey))||[]}catch{}
+if(!notes.length){
+  fetch("scenes/scene_17/recorded-chart.json").then(response=>{
+    if(!response.ok)throw Error("녹음 파일을 불러올 수 없어요.");
+    return response.json();
+  }).then(data=>{
+    if(mode==="idle"&&!notes.length){notes=data.notes;controls()}
+  }).catch(()=>{});
+}
+function controls(){
+  const idle=mode==="idle";
+  $("record").disabled=!idle;$("stop").disabled=idle;
+  for(const id of ["apply","save","preview"]) $(id).disabled=!idle||!notes.length;
+}
+function syncLane(lane){
+  if(mode!=="record"||lane===null)return;
+  const held=down.has(lane)||hands.some(h=>h.lane===lane);
+  const t=Math.min(duration,song.currentTime);
+  if(held&&!starts.has(lane))starts.set(lane,t);
+  if(!held&&starts.has(lane)){
+    const start=starts.get(lane);starts.delete(lane);
+    if(t>start)take.push([start,t,lane]);
+  }
+}
+function release(hand){
+  const lane=hand.lane;hand.lane=null;hand.travel=0;syncLane(lane);
+}
+function stop(){
+  if(mode==="idle")return;
+  song.pause();down.clear();hands.forEach(release);for(const lane of [...starts.keys()])syncLane(lane);
+  if(mode==="record"&&take.length){
+    notes=take.sort((a,b)=>a[0]-b[0]);
+    try{localStorage.setItem(draftKey,JSON.stringify(notes));$("msg").textContent="녹음이 임시 저장됐어요."}
+    catch{$("msg").textContent="브라우저 저장이 제한돼요. JSON 저장을 눌러 주세요."}
+  }else $("msg").textContent=mode==="record"?"기록된 입력이 없어요.":"미리 듣기를 마쳤어요.";
+  mode="idle";controls();
+}
+async function play(next){
+  if(mode!=="idle")return;
+  take=[];at=-Infinity;mode=next;controls();song.currentTime=0;
+  $("msg").textContent=next==="record"?"녹음 중 · 마치면 정지를 누르세요.":"기록된 노트를 재생하고 있어요.";
+  try{await song.play()}catch{if(mode===next){stop();$("msg").textContent="음악을 시작할 수 없어요. 다시 눌러 주세요."}}
+}
+$("record").onclick=()=>play("record");$("preview").onclick=()=>play("preview");$("stop").onclick=stop;
+song.onended=stop;
+$("apply").onclick=()=>{
+  try{localStorage.setItem(chartKey,JSON.stringify({version:1,notes}));$("msg").textContent="적용했어요. Scene 17을 열면 이 채보로 시작해요."}
+  catch{$("msg").textContent="JSON으로 저장한 뒤 본편의 화살표 편집에서 불러오세요."}
+};
+$("save").onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,notes})],{type:"application/json"}));
+  const a=document.createElement("a");a.href=url;a.download="scene17-recording.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+for(const type of ["keydown","keyup"])addEventListener(type,e=>{
+  const lane=keys.indexOf(e.key);if(mode!=="record"||lane<0)return;
+  e.preventDefault();if(type==="keydown")down.add(lane);else down.delete(lane);syncLane(lane);
+});
+addEventListener("message",e=>{
+  if(mode!=="record"||song.paused||e.source!==window||e.origin!==location.origin||e.data?.type!=="midge-wheel-input")return;
+  const angles=[e.data.leftDegrees,e.data.rightDegrees],now=performance.now();
+  const valid=angles.every(Number.isFinite);
+  if(valid&&now-at<=160&&seq===e.data.angleSequence){
+    angles.forEach((v,i)=>{
+      const h=hands[i],d=v-lastAngles[i];if(!d)return;
+      if(now-h.moved>120||Math.sign(d)!==Math.sign(h.travel))release(h);
+      h.travel+=d;h.moved=now;
+      if(h.lane===null&&Math.abs(h.travel)>=8){h.lane=i===0?(d>0?0:1):(d<0?2:3);syncLane(h.lane)}
+    });
+  }else hands.forEach(release);
+  at=valid?now:-Infinity;lastAngles=angles;seq=e.data.angleSequence;
+});
+function frame(now){
+  for(const h of hands)if(h.lane!==null&&now-h.moved>120)release(h);
+  const t=song.currentTime;
+  lanes.forEach((el,i)=>el.classList.toggle("on",mode==="preview"?notes.some(([s,e,l])=>i===l&&t>=s&&t<e):starts.has(i)));
+  $("bar").value=t;$("clock").textContent=t.toFixed(1)+"초 · "+(mode==="record"?take.length+starts.size:notes.length)+"개 노트";
+  requestAnimationFrame(frame);
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
+addEventListener("pagehide",stop);addEventListener("blur",()=>{down.clear();hands.forEach(release);for(const lane of [...starts.keys()])syncLane(lane);at=-Infinity});
+controls();requestAnimationFrame(frame);
+</script><script src="assets/main/wheel-motion.js"></script><script src="assets/main/wheel-controller.js"></script></body></html>

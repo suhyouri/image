@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>더디다 · This Midge</title>
@@ -82,9 +84,40 @@
         padding: 16px 32px;
         background: #000;
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #wheel-controller { color: #fff; }
     </style>
-  </head>
-  <body>
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
     <div id="display-frame">
       <main
         id="screen"
@@ -123,9 +156,10 @@
         </p>
         <p class="sr-only">
           위쪽 중앙에서 내려오는 글줄은 바닥에 닿으면 부서져 쌓입니다. 휠을 돌려
-          글줄을 좌우로 움직일 수 있습니다. 글줄을 출구에 닿게 하면 나갈 수
+          오른손 핸들을 바깥으로 돌리면 오른쪽, 안쪽으로 돌리면 왼쪽으로 움직입니다. 글줄을 출구에 닿게 하면 나갈 수
           있습니다.
         </p>
+        <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
       </main>
     </div>
     <audio
@@ -163,7 +197,7 @@
         const fullHeight = 0.08;
         const fullHold = 0.6;
         const captionHold = 2.4;
-        const guideText = "휠을 돌려 좌우로 쌓으세요.";
+        const guideText = "오른손: 좌우";
         const { Engine, Bodies, Body, Composite, Constraint, Query, Sleeping } =
           Matter;
         const engine = Engine.create({
@@ -357,13 +391,11 @@
         let overflowElapsed = null;
         let finished = false;
         const exitSound = document.getElementById("exit-sound");
-        exitSound.volume = 0.5;
         let exitSoundPlayed = false;
         const shatterSound = document.getElementById("shatter-sound");
-        shatterSound.volume = 0.5;
         const sceneMusic = document.getElementById("scene-music");
-        sceneMusic.volume = 0.45;
 
+        window.addEventListener("midge-audio-input", syncMusic);
         function syncMusic() {
           if (!running || document.hidden) {
             sceneMusic.pause();
@@ -467,12 +499,11 @@
             performance.now() - wheelInput.at <= 160
               ? wheelInput
               : { left: 0, right: 0 };
-          // Either direction of the left/right physical wheel pushes that side.
           return Math.max(
             -1,
             Math.min(
               1,
-              right - left + Math.abs(wheels.right) - Math.abs(wheels.left),
+              right - left + wheels.right,
             ),
           );
         }
@@ -762,15 +793,18 @@
           if (running) keys.add(event.key);
         });
         window.addEventListener("keyup", (event) => keys.delete(event.key));
-        window.addEventListener("blur", () => keys.clear());
+        window.addEventListener("blur", () => {
+          keys.clear();
+          wheelInput = { left: 0, right: 0, at: -Infinity };
+        });
         document.addEventListener("visibilitychange", () => {
           syncMusic();
           keys.clear();
+          wheelInput = { left: 0, right: 0, at: -Infinity };
           lastTime = null;
         });
         window.addEventListener("message", (event) => {
           if (
-            window.parent === window ||
             event.source !== window.parent ||
             event.origin !== parentOrigin
           )
@@ -784,7 +818,7 @@
               Math.abs(left) <= 1 &&
               Math.abs(right) <= 1
             ) {
-              wheelInput = { left, right, at: performance.now() };
+              wheelInput = { left: 0, right, at: performance.now() };
             }
             return;
           }
@@ -795,9 +829,12 @@
           lastTime = null;
           wheelInput = { left: 0, right: 0, at: -Infinity };
         });
+          window.midgeSceneHealth?.ready();
         render();
         requestAnimationFrame(animate);
       })();
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=scene-focus1"></script>
   </body>
 </html>

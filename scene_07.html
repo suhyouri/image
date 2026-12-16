@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>어느 병원에 갈까? · This Midge</title>
@@ -217,10 +219,41 @@
           animation: none;
         }
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #wheel-controller { color: #fff; }
     </style>
-  </head>
-  <body>
-    <main aria-label="주사위로 병원 고르기" aria-describedby="controls">
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
+    <main id="screen" aria-label="주사위로 병원 고르기" aria-describedby="controls">
       <canvas id="stage" width="1024" height="600" aria-hidden="true"></canvas>
       <img id="portrait" alt="" hidden />
       <div id="shadow" aria-hidden="true" hidden></div>
@@ -240,11 +273,12 @@
       </button>
       <p id="controls" class="sr-only">
         위 방향키나 화면의 위 화살표 버튼을 누르고 있으면 주사위가 올라갑니다.
-        손을 떼면 높이를 유지합니다. 오른쪽 방향키나 오른쪽 화살표 버튼을 누르면 놓습니다. 연결된 컨트롤러에서는 오른쪽 휠을 오른쪽으로 돌렸다
-        멈추면 던집니다.
+        손을 떼면 높이를 유지합니다. 오른쪽 방향키나 오른쪽 화살표 버튼을 누르면 놓습니다.
+        왼손 핸들로 주사위를 띄우고 오른손 핸들을 30도 돌리면 굴립니다.
       </p>
       <p id="status" class="sr-only" role="status"></p>
       <p id="loading">장면을 불러오는 중…</p>
+      <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
     </main>
     <audio id="scene-music" src="./scenes/scene_07/bg.wav" preload="auto" loop></audio>
     <audio id="dice-sound" src="./scenes/scene_07/dice-rolling.wav" preload="auto" loop></audio>
@@ -258,14 +292,13 @@
       const sceneMusic = document.getElementById("scene-music");
       const diceSound = document.getElementById("dice-sound");
       const resultSound = document.getElementById("result-sound");
-      sceneMusic.volume = 0.45;
-      diceSound.volume = resultSound.volume = 0.5;
 
       function playCue(sound) {
         sound.currentTime = 0;
         sound.play().catch(() => {});
       }
 
+      window.addEventListener("midge-audio-input", syncAudio);
       function syncAudio() {
         if (document.hidden) {
           sceneMusic.pause();
@@ -398,8 +431,11 @@
       let holdingUp = false;
       let holdingLiftButton = false;
       let charge = 0;
-      let rightWheelSpeed = 0;
-      let lastRightTurn = -Infinity;
+      let leftWheelSpeed = 0;
+      let lastLeftTurn = -Infinity;
+      let sceneRunning = true;
+      const rollDegrees = 30;
+      let rollStart = null, rollSequence = null, rollAt = -Infinity;
       let throwState;
       let result = 0;
       const die = { y: liftStartY, xAngle: -25, yAngle: 32 };
@@ -519,8 +555,23 @@
         return canvas;
       }
 
+      const hospitalCharacterDelay = window.midgeBitmapText.characterDelayMs;
+      const hospitalCaptionColumns = 16;
+      let hospitalCaptionText = [];
+      let hospitalVisibleCount = -1;
+
       function hospitalReadingTime(text) {
-        return Math.max(4500, text.length * 77);
+        return Math.max(4500, Array.from(text).length * hospitalCharacterDelay + 2000);
+      }
+
+      function drawHospitalCaption(elapsed) {
+        const count = Math.min(hospitalCaptionText.length,
+          Math.floor(elapsed / hospitalCharacterDelay));
+        if (count === hospitalVisibleCount) return;
+        hospitalVisibleCount = count;
+        const start = Math.max(0, count - hospitalCaptionColumns);
+        const visible = hospitalCaptionText.slice(start, count).join("");
+        captionLines.replaceChildren(textCanvas(visible.padEnd(hospitalCaptionColumns, " ")));
       }
 
       function showCaption(text, hospital) {
@@ -535,7 +586,14 @@
             textCanvas(`${result} ${hospital.name}`),
           );
         }
-        const rows = wrap(text, hospital ? 16 : 24);
+        if (hospital) {
+          hospitalCaptionText = Array.from(text);
+          hospitalVisibleCount = -1;
+          drawHospitalCaption(0);
+          status.textContent = `${result}. ${hospital.name}. ${text}`;
+          return;
+        }
+        const rows = wrap(text, 24);
         function showRow(index) {
           captionLines.replaceChildren(textCanvas(rows[index]));
         }
@@ -559,14 +617,14 @@
         changePhase("controls", now);
         context.drawImage(assets.dice, 0, 0);
         throwButton.hidden = liftButton.hidden = true;
-        showCaption("↑ 들어 올리기   → 놓기");
+        showCaption("왼손: 주사위 띄우기   오른손: 주사위 굴리기");
         setTimeout(() => {
           if (phase !== "controls") return;
           changePhase("dice", performance.now());
           showCaption("");
           throwButton.hidden = liftButton.hidden = false;
           throwButton.disabled = true;
-          status.textContent = "↑ 들어 올리기 · → 놓기";
+          status.textContent = "왼손: 주사위 띄우기 · 오른손: 주사위 굴리기";
         }, 4000);
       }
 
@@ -662,29 +720,29 @@
       function tick(now) {
         const dt = lastTime === undefined ? 0 : Math.min(50, now - lastTime);
         lastTime = now;
+        if (!sceneRunning || document.hidden) {
+          phaseStarted += dt;
+          requestAnimationFrame(tick);
+          return;
+        }
         const elapsed = now - phaseStarted;
-        const wheelTurning = now - lastRightTurn < wheelReleaseDelay;
+        const wheelTurning = now - lastLeftTurn < wheelReleaseDelay;
         if (phase === "consider" && elapsed >= 1800) {
           showDice(now);
         } else if (
           phase === "dice" &&
           wheelTurning &&
-          rightWheelSpeed >= 0.12
+          leftWheelSpeed >= 0.12
         ) {
           beginLift("wheel", now);
         } else if (phase === "lifting") {
-          if (liftSource === "wheel" && !wheelTurning) {
-            releaseDie(now);
-          } else if (liftSource === "wheel" || (liftSource === "key" && holdingUp) ||
+          if ((liftSource === "wheel" && wheelTurning) || (liftSource === "key" && holdingUp) ||
                      (liftSource === "button" && holdingLiftButton)) {
-            charge = Math.min(
-              1,
-              charge +
-                (dt / 950) * (liftSource === "wheel" ? rightWheelSpeed : 1),
-            );
+            const turnAmount = (dt / 950) * (liftSource === "wheel" ? leftWheelSpeed : 1);
+            charge = Math.min(1, charge + turnAmount);
             die.y = liftStartY - maxLift * charge;
-            die.xAngle = -25 + 105 * charge;
-            die.yAngle = 32 + 100 * charge;
+            die.xAngle = (die.xAngle + 105 * turnAmount) % 360;
+            die.yAngle = (die.yAngle + 100 * turnAmount) % 360;
             paintDie();
           }
         } else if (phase === "rolling") {
@@ -697,6 +755,7 @@
         ) {
           showEnding(now);
         }
+        if (phase === "hospital") drawHospitalCaption(now - phaseStarted);
         if (phase !== "finished") requestAnimationFrame(tick);
       }
 
@@ -719,9 +778,11 @@
       });
       window.addEventListener("blur", () => {
         holdingUp = holdingLiftButton = false;
+        lastLeftTurn = rollAt = -Infinity;
       });
       document.addEventListener("visibilitychange", () => {
         syncAudio();
+        lastLeftTurn = rollAt = -Infinity;
         holdingUp = holdingLiftButton = false;
         lastTime = undefined;
       });
@@ -748,15 +809,32 @@
       });
       throwButton.addEventListener("click", () => releaseDie(performance.now()));
       window.addEventListener("message", (event) => {
-        if (
-          window.parent === window ||
-          event.source !== window.parent ||
-          event.data?.type !== "midge-wheel-input"
-        )
+        if (event.source !== parent || event.origin !== location.origin) return;
+        const input = event.data;
+        if (input?.type === "midge-mini-state") {
+          sceneRunning = input.running === true;
+          lastLeftTurn = rollAt = -Infinity;
+          holdingUp = holdingLiftButton = false;
           return;
-        if (!Number.isFinite(event.data.right)) return;
-        rightWheelSpeed = Math.max(0, Math.min(1, event.data.right));
-        if (rightWheelSpeed >= 0.12) lastRightTurn = performance.now();
+        }
+        if (input?.type !== "midge-wheel-input" || !sceneRunning || document.hidden ||
+            ![input.left, input.right].every(Number.isFinite)) return;
+        leftWheelSpeed = Math.min(1, Math.abs(input.left));
+        if (leftWheelSpeed >= 0.12) lastLeftTurn = performance.now();
+        const now = performance.now();
+        const degree = input.rightDegrees;
+        if (phase !== "lifting" || !Number.isFinite(degree)) {
+          rollAt = -Infinity;
+          return;
+        }
+        const continuous = now - rollAt <= 160 && rollSequence === input.angleSequence;
+        rollAt = now;
+        rollSequence = input.angleSequence;
+        if (!continuous) rollStart = degree;
+        else if (Math.abs(degree - rollStart) >= rollDegrees - 1e-8) {
+          rollStart = degree;
+          releaseDie(now);
+        }
       });
 
       async function loadImage(file) {
@@ -802,6 +880,7 @@
               previewHospital <= hospitals.length) {
             result = previewHospital;
             showHospital(performance.now());
+            window.midgeSceneHealth?.ready();
             return;
           }
           drawText(throwButton.querySelector("canvas"), "→");
@@ -809,11 +888,14 @@
           context.drawImage(consider, 0, 0);
           showCaption("어느 병원에 갈까?");
           changePhase("consider", performance.now());
+          window.midgeSceneHealth?.ready();
           requestAnimationFrame(tick);
         })
         .catch(() => {
           loading.textContent = "장면 이미지를 불러올 수 없어요.";
         });
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=scene-focus1"></script>
   </body>
 </html>

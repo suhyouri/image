@@ -8,8 +8,38 @@ window.midgeHome = (() => {
   const siteTitle = document.getElementById("site-title");
   const origin = location.protocol === "file:" ? "null" : location.origin;
   const targetOrigin = origin === "null" ? "*" : origin;
+  const enterSound = window.midgeSound.audio("./assets/audio/enter.wav");
   let phase = "game";
   let tutorialLoaded = false;
+  const curtain = document.getElementById("home-fade");
+  let fadeAnimation;
+  function cancelFade() {
+    fadeAnimation?.cancel();
+    fadeAnimation = undefined;
+    curtain.hidden = true;
+  }
+  async function finishTutorial() {
+    if (fadeAnimation) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      enterGame();
+      return;
+    }
+    frame.contentWindow.postMessage({ type: "midge-page-fade-out" }, targetOrigin);
+    curtain.hidden = false;
+    const fade = (from, to) => curtain.animate([{opacity: from}, {opacity: to}],
+      { duration: 1000, easing: "ease-in-out", fill: "forwards" });
+    try {
+      fadeAnimation = fade(0, 1);
+      await fadeAnimation.finished;
+      enterGame();
+      fadeAnimation.cancel();
+      fadeAnimation = fade(1, 0);
+      await fadeAnimation.finished;
+      cancelFade();
+    } catch (error) {
+      if (error.name !== "AbortError") throw error;
+    }
+  }
 
   function notify() {
     window.dispatchEvent(new Event("midge-home-state"));
@@ -31,6 +61,8 @@ window.midgeHome = (() => {
   }
 
   function goHome() {
+    cancelFade();
+    enterSound.pause();
     phase = "intro";
     tutorialLoaded = false;
     window.midgeMinigame.cancel();
@@ -62,6 +94,9 @@ window.midgeHome = (() => {
       window.midgeController.diagnostics.panelVisible
     )
       return;
+    window.midgeWind.start();
+    enterSound.currentTime = 0;
+    enterSound.play().catch(() => {});
     if (!playTutorial) {
       enterGame();
       return;
@@ -87,11 +122,12 @@ window.midgeHome = (() => {
   });
 
   window.addEventListener("message", (event) => {
-    if (isTutorialMessage(event) && event.data?.type === "midge-tutorial-complete")
-      enterGame();
+    if (!isTutorialMessage(event)) return;
+    if (event.data?.type === "midge-tutorial-idle") goHome();
+    else if (event.data?.type === "midge-tutorial-complete") finishTutorial();
   });
 
-  document.getElementById("home-button").addEventListener("click", goHome);
+  document.getElementById("home-button")?.addEventListener("click", goHome);
   if (showIntroOnLoad) {
     phase = "intro";
     showIntro();

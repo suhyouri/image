@@ -5,6 +5,7 @@ window.midgeLife = (() => {
   const TRIGGER_BONUS = 10;
   const GAIN_HOLD_MS = 900, GAIN_FADE_MS = 700;
   const GAIN_COLOR = [255, 223, 77];
+  const GREEN_GAIN_COLOR = [0, 255, 42];
   const hud = document.getElementById('life-hud');
   const meter = document.getElementById('life-meter');
   const meterContext = meter.getContext('2d');
@@ -26,11 +27,17 @@ window.midgeLife = (() => {
     gainMessage?.remove();
     gainMessage = gainMessageTimer = null;
   }
-  function showGainMessage() {
+  function showGainMessage(color) {
     clearGainMessage();
     gainMessage = document.createElement('canvas');
     gainMessage.className = 'life-gain-message';
     window.midgeBitmapText.draw(gainMessage, `+${TRIGGER_BONUS}`);
+    if (color) {
+      const ctx = gainMessage.getContext('2d');
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.fillStyle = 'rgb(' + color.join(',') + ')';
+      ctx.fillRect(0, 0, gainMessage.width, gainMessage.height);
+    }
     effects.append(gainMessage);
     gainMessageTimer = setTimeout(clearGainMessage, GAIN_HOLD_MS + GAIN_FADE_MS);
   }
@@ -45,9 +52,9 @@ window.midgeLife = (() => {
     render(now);
     if (gainBands.length) gainFrame = requestAnimationFrame(animateGain);
   }
-  function showGain(before, after) {
+  function showGain(before, after, color = GAIN_COLOR) {
     if (after <= before) return;
-    gainBands.push({ from: Math.max(0, before), to: after, started: performance.now() });
+    gainBands.push({ from: Math.max(0, before), to: after, color, started: performance.now() });
     if (gainFrame === null) gainFrame = requestAnimationFrame(animateGain);
   }
   function render(now = performance.now()) {
@@ -67,7 +74,7 @@ window.midgeLife = (() => {
         const band = gainBands.find(band => secondsAtRow >= band.from && secondsAtRow < band.to);
         if (band) {
           const fade = Math.max(0, Math.min(1, (now - band.started - GAIN_HOLD_MS) / GAIN_FADE_MS));
-          const rgb = GAIN_COLOR.map(channel => Math.round(channel + (255 - channel) * fade));
+          const rgb = band.color.map(channel => Math.round(channel + (255 - channel) * fade));
           color = `rgb(${rgb.join(',')})`;
         }
       }
@@ -101,13 +108,16 @@ window.midgeLife = (() => {
     if (highlightGain && timeAttackEnabled()) showGain(before, remaining);
     render();
   }
-  window.addEventListener('midge-story-read', () => {
+  function awardTime(color) {
     if (!timeAttackEnabled()) return;
     const before = remaining;
     remaining += TRIGGER_BONUS;
-    showGain(before, remaining);
-    showGainMessage();
+    showGain(before, remaining, color);
+    showGainMessage(color);
     render();
+  }
+  window.addEventListener('midge-story-read', event => {
+    awardTime(event.detail?.isQuote === false ? GREEN_GAIN_COLOR : GAIN_COLOR);
   });
   render();
   return {

@@ -1,6 +1,12 @@
 <!doctype html>
 <html lang="ko">
   <head>
+    <script src="./assets/main/scene-health.js?v=recovery1"></script>
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>주사 맞기 · This Midge</title>
@@ -22,7 +28,9 @@
       }
       main {
         position: relative;
-        width: min(100vw, calc(100dvh * 4 / 3), 1024px);
+        width: 100vw;
+        height: 100dvh;
+        overflow: hidden;
         container-type: inline-size;
       }
       canvas {
@@ -31,6 +39,11 @@
         height: auto;
         background: #fff;
         image-rendering: pixelated;
+      }
+      /* Fill the LCD while retaining the original gameplay coordinates. */
+      #scene {
+        width: 100%;
+        height: 100%;
       }
       canvas:focus-visible {
         outline: 2px solid #fff;
@@ -67,6 +80,29 @@
         max-width: 100%;
         background: transparent;
       }
+      #wheel-settings-button,
+      #wheel-controller {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        z-index: 2;
+      }
+      #wheel-controller {
+        bottom: 48px;
+        padding: 10px;
+        background: #191919;
+        font-size: 13px;
+        max-width: 290px;
+      }
+      #wheel-controller label {
+        display: block;
+      }
+      #enable-audio {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        z-index: 3;
+      }
       [hidden] {
         display: none !important;
       }
@@ -80,9 +116,22 @@
         white-space: nowrap;
       }
     </style>
-  </head>
-  <body>
-    <main aria-label="주사 맞기 미니게임">
+    <link rel="stylesheet" href="./assets/main/sound-meter.css" />
+    <script src="./assets/main/sound-meter.js?input-audio1"></script>
+    <script src="./assets/main/scene-audio-input.js?v=1"></script>
+    <style>
+      #wheel-settings-button, #sound-meter { display: none !important; }
+    </style>
+      <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html, body, body * { cursor: none !important; }
+      }
+      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+</head>
+  <body data-wheel-scene data-sound="off">
+    <main id="screen" aria-label="주사 맞기 미니게임">
       <canvas
         id="scene"
         width="1024"
@@ -97,7 +146,7 @@
       <p
         id="controls-caption"
         role="status"
-        aria-label="← ↑ ↓ → 이동   ←+→ 주사놓기"
+        aria-label="왼손 ↑ ↓   오른손 ← →   양쪽 바깥: 주입"
         hidden
       >
         <canvas aria-hidden="true"></canvas>
@@ -105,14 +154,37 @@
       <div class="sr-only">
         <strong id="progress" role="status">주입한 자리 0 / 4</strong>
         <p id="instructions">
-          방향키로 바늘 끝을 X에 맞추세요. 바늘이 붙으면 왼쪽과 오른쪽 방향키를
-          함께 눌러 주입하세요.
+          왼쪽 핸들로 위아래, 오른쪽 핸들로 좌우를 조절해 바늘 끝을 X에
+          맞추세요. 바늘이 붙으면 양쪽 핸들을 바깥으로 돌리거나 ←와 →를 함께
+          눌러 주입하세요.
         </p>
       </div>
+      <!-- <button id="enable-audio" type="button" hidden>소리 켜기</button> -->
+      <button
+        id="wheel-settings-button"
+        type="button"
+        aria-controls="wheel-controller"
+        hidden
+      >
+        핸들 연결
+      </button>
     </main>
-    <audio id="injection-loop" src="./scenes/scene_01/injection_8bit_loop.wav" autoplay loop></audio>
-    <audio id="injection-target" src="./scenes/scene_01/needle_01.aac" preload="auto"></audio>
-    <audio id="injection-needle" src="./scenes/scene_01/needle_02.mp3" preload="auto"></audio>
+    <audio
+      id="injection-loop"
+      src="./scenes/scene_01/injection_8bit_loop.wav"
+      autoplay
+      loop
+    ></audio>
+    <audio
+      id="injection-target"
+      src="./scenes/scene_01/needle_01.flac?v=plus6db"
+      preload="auto"
+    ></audio>
+    <audio
+      id="injection-needle"
+      src="./scenes/scene_01/needle_02.flac?v=plus6db"
+      preload="auto"
+    ></audio>
     <script src="./assets/main/scene-session.js"></script>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
@@ -121,17 +193,44 @@
 
       const canvas = document.getElementById("scene");
       const injectionLoop = document.getElementById("injection-loop");
+      injectionLoop.volume = 0.5; // 배경음
+      const effectGain = {
+        target: 5, // 바늘 부착음 배율 (1 = 음원 원래 크기)
+        needle: 5, // 주입 시작음 배율
+      };
+
+      const enableAudio = document.getElementById("enable-audio");
+      function playSound(sound, ratio) {
+        const playback =
+          ratio === undefined
+            ? sound.play()
+            : window.midgeSound.playEffect(sound, ratio);
+        playback.catch((error) => {
+          if (error.name === "NotAllowedError") {
+            if (enableAudio) enableAudio.hidden = false;
+          }
+          else if (error.name !== "AbortError")
+            console.warn("장면 01 소리 재생 실패", sound.id, error);
+        });
+      }
       function playFeedback(name) {
         const sound = document.getElementById("injection-" + name);
         sound.currentTime = 0;
-        sound.play().catch(() => {});
+        playSound(sound, effectGain[name]);
       }
-
+      window.addEventListener("midge-audio-input", resumeLoop);
       function resumeLoop() {
-        if (injectionLoop.paused) injectionLoop.play().catch(() => {});
+        if (injectionLoop.paused) playSound(injectionLoop);
       }
+      injectionLoop.addEventListener("playing", () => {
+        if (enableAudio) enableAudio.hidden = true;
+      });
       document.addEventListener("keydown", resumeLoop);
       document.addEventListener("click", resumeLoop);
+      enableAudio?.addEventListener("click", () =>
+        canvas.focus({ preventScroll: true }),
+      );
+      resumeLoop();
       const context = canvas.getContext("2d", { alpha: false });
       const title = document.getElementById("scene-title");
       const controlsCaption = document.getElementById("controls-caption");
@@ -159,6 +258,94 @@
         "ArrowDown",
       ]);
       const keys = new Set();
+      const wheelKeys = new Set();
+      let wheelTime = -Infinity;
+      let sceneRunning = true;
+      // One degree of wheel rotation moves the tip by one displayed CSS pixel.
+      // Keep fractional motion; the canvas has different logical/display heights.
+      const wheelPixelsPerDegree = 1;
+      let wheelAngles = null;
+      let wheelDeltaX = 0;
+      let wheelDeltaY = 0;
+      let wheelScaleX = 1;
+      let wheelScaleY = 1;
+      function resetWheelMovement() {
+        wheelAngles = null;
+        wheelDeltaX = 0;
+        wheelDeltaY = 0;
+      }
+      function updateWheelScale() {
+        const rect = canvas.getBoundingClientRect();
+        wheelScaleX = rect.width > 0 ? width / rect.width : 1;
+        wheelScaleY = rect.height > 0 ? height / rect.height : 1;
+        resetWheelMovement();
+      }
+      new ResizeObserver(updateWheelScale).observe(canvas);
+      updateWheelScale();
+      function pressed(key) {
+        return keys.has(key);
+      }
+      function tryInjection() {
+        if (!attachedTarget || injecting) return;
+        const keyboardChord = keys.has("ArrowLeft") && keys.has("ArrowRight");
+        const wheelsOutward =
+          performance.now() - wheelTime <= 160 &&
+          wheelKeys.has("ArrowUp") &&
+          wheelKeys.has("ArrowRight");
+        if (!keyboardChord && !wheelsOutward) return;
+        injecting = true;
+        playFeedback("needle");
+        injection = 0;
+      }
+      window.addEventListener("message", (event) => {
+        if (event.source !== parent || event.origin !== location.origin) return;
+        const input = event.data;
+        if (input?.type === "midge-mini-state") {
+          sceneRunning = input.running === true;
+          wheelKeys.clear();
+          resetWheelMovement();
+          keys.clear();
+          return;
+        }
+        if (
+          input?.type !== "midge-wheel-input" ||
+          !sceneRunning ||
+          document.hidden ||
+          !introComplete ||
+          !Number.isFinite(input.left) ||
+          !Number.isFinite(input.right)
+        )
+          return;
+        const now = performance.now();
+        const fresh = now - wheelTime <= 160;
+        wheelKeys.clear();
+        wheelTime = now;
+        if (
+          Number.isFinite(input.leftDegrees) &&
+          Number.isFinite(input.rightDegrees) &&
+          Number.isFinite(input.angleSequence)
+        ) {
+          if (wheelAngles && fresh && wheelAngles.sequence === input.angleSequence) {
+            const leftDelta = input.leftDegrees - wheelAngles.left;
+            const rightDelta = input.rightDegrees - wheelAngles.right;
+            // A reset/reconnection must never teleport the needle.
+            if (Math.abs(leftDelta) <= 180 && Math.abs(rightDelta) <= 180 && playing && !attachedTarget) {
+              wheelDeltaX += rightDelta * wheelPixelsPerDegree * wheelScaleX;
+              wheelDeltaY -= leftDelta * wheelPixelsPerDegree * wheelScaleY;
+            }
+          }
+          wheelAngles = { left: input.leftDegrees, right: input.rightDegrees, sequence: input.angleSequence };
+        } else {
+          resetWheelMovement();
+        }
+        if (input.left > 0) wheelKeys.add("ArrowUp");
+        if (input.left < 0) wheelKeys.add("ArrowDown");
+        if (input.right < 0) wheelKeys.add("ArrowLeft");
+        if (input.right > 0) wheelKeys.add("ArrowRight");
+        if (wheelKeys.size) tryInjection();
+      });
+      const scale = 0.825;
+      const needleTip = { x: 13, y: 294 };
       const startAim = { x: 566, y: 654 };
       const aim = { ...startAim };
       const finished = new Set();
@@ -169,8 +356,8 @@
       let playing = false;
       let introComplete = false;
       let introElapsed = 0;
-      const titleSeconds = 2;
-      const controlsSeconds = 4;
+      const titleSeconds = 4;
+      const controlsSeconds = 7;
       function updateIntro(dt) {
         if (introComplete) return;
         introElapsed += dt;
@@ -233,6 +420,15 @@
         aim.y = Math.max(0, Math.min(height, y));
       }
 
+      // The tip can leave the playfield while part of the syringe is still visible.
+      function wrapTip(value, canvasSize, spriteSize, tipOffset) {
+        const min = (tipOffset - spriteSize) * scale;
+        const max = canvasSize + tipOffset * scale;
+        if (value < min) return max - (min - value);
+        if (value > max) return min + (value - max);
+        return value;
+      }
+
       function tremor() {
         const phase = elapsed % 4.7;
         const burst = (phase - 2.5) / 1.55;
@@ -251,6 +447,10 @@
       }
 
       function update(dt, offset) {
+        const wheelX = wheelDeltaX;
+        const wheelY = wheelDeltaY;
+        wheelDeltaX = 0;
+        wheelDeltaY = 0;
         if (attachedTarget) {
           positionAim(attachedTarget.x + offset.x, attachedTarget.y + offset.y);
           if (injecting) {
@@ -274,15 +474,23 @@
         }
 
         const horizontal =
-          Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
+          Number(pressed("ArrowRight")) - Number(pressed("ArrowLeft"));
         const vertical =
-          Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"));
-        if (horizontal || vertical) {
+          Number(pressed("ArrowDown")) - Number(pressed("ArrowUp"));
+        if (horizontal || vertical || wheelX || wheelY) {
           injection = 0;
-          const distance = (dt * 350) / Math.hypot(horizontal, vertical);
-          positionAim(
-            aim.x + horizontal * distance,
-            aim.y + vertical * distance,
+          const distance = (dt * 350) / (Math.hypot(horizontal, vertical) || 1);
+          aim.x = wrapTip(
+            aim.x + horizontal * distance + wheelX,
+            width,
+            needle.width,
+            needleTip.x,
+          );
+          aim.y = wrapTip(
+            aim.y + vertical * distance + wheelY,
+            height,
+            needle.height,
+            needleTip.y,
           );
         }
 
@@ -308,7 +516,7 @@
         hold = 0;
         positionAim(target.x + offset.x, target.y + offset.y);
         instructions.textContent =
-          "바늘이 붙었어요. 왼쪽과 오른쪽 방향키를 함께 눌러 주입하세요.";
+          "바늘이 붙었어요. 양쪽 핸들을 바깥으로 돌리거나 ←와 →를 함께 누르세요.";
       }
 
       function draw(offset) {
@@ -323,9 +531,8 @@
         for (const point of finished) context.fillRect(...point.mark);
         context.restore();
 
-        const scale = 0.825;
-        const x = Math.round(aim.x - 13 * scale);
-        const y = Math.round(aim.y - 294 * scale);
+        const x = Math.round(aim.x - needleTip.x * scale);
+        const y = Math.round(aim.y - needleTip.y * scale);
         if (injection === 0) {
           context.drawImage(
             needle,
@@ -360,7 +567,11 @@
             ? 0
             : Math.min(0.05, (time - previousTime) / 1000);
         previousTime = time;
-        if (!document.hidden) updateIntro(dt);
+        if (!sceneRunning || document.hidden) {
+          requestAnimationFrame(tick);
+          return;
+        }
+        updateIntro(dt);
         if (playing) elapsed += dt;
         const offset = playing ? tremor() : { x: 0, y: 0 };
         if (playing) update(dt, offset);
@@ -396,25 +607,17 @@
       canvas.addEventListener("keydown", (event) => {
         if (!arrows.has(event.key)) return;
         event.preventDefault();
-        if (!introComplete) return;
+        if (!introComplete || !sceneRunning) return;
         keys.add(event.key);
-        if (
-          !event.repeat &&
-          attachedTarget &&
-          !injecting &&
-          keys.has("ArrowLeft") &&
-          keys.has("ArrowRight")
-        ) {
-          injecting = true;
-          playFeedback("needle");
-          injection = 0;
-        }
+        if (!event.repeat) tryInjection();
         start();
       });
       canvas.addEventListener("keyup", (event) => keys.delete(event.key));
       canvas.addEventListener("blur", () => keys.clear());
       document.addEventListener("visibilitychange", () => {
         previousTime = null;
+        resetWheelMovement();
+        wheelKeys.clear();
         keys.clear();
       });
 
@@ -431,6 +634,7 @@
           );
           title.hidden = false;
           canvas.focus({ preventScroll: true });
+          window.midgeSceneHealth?.ready();
           requestAnimationFrame(tick);
         })
         .catch(() => {
@@ -438,5 +642,7 @@
             "장면 이미지를 열 수 없어요. scenes 폴더에 PNG 파일이 있는지 확인해 주세요.";
         });
     </script>
+    <script src="./assets/main/wheel-motion.js?v=wheel-order2"></script>
+    <script src="./assets/main/wheel-controller.js?v=standalone-scene1"></script>
   </body>
 </html>

@@ -1,0 +1,41 @@
+/* Kiosk pages must fit their viewport, including when embedded in an iframe.
+   Individual stages retain their existing aspect ratio and canvas coordinates. */
+html,
+body {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Keep accessibility text in the stage instead of below its normal flow.
+   Clipping alone does not prevent an off-screen box from extending the page. */
+.sr-only {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Animated transitions may scale beyond the stage. Clip that visual overflow
+   at the viewport so it cannot extend the root document's scroll area. */
+body {
+  overflow: clip;
+}
+
+/* Transition layers are absolute children of body. Make body their containing
+   block so its viewport clipping also contains the animation's zoom. */
+body:has(> #animation) {
+  position: relative;
+}

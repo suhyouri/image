@@ -166,3 +166,19 @@ body:not(.home-waiting) #wheel-controller { bottom:calc(max(20px,env(safe-area-i
 #wheel-admin-trigger { position:absolute; right:0; bottom:0; width:64px; height:64px; z-index:11; touch-action:none; }
 body[data-wheel-settings="off"] #wheel-admin-trigger,
 body:not(.home-waiting) #minigame-overlay[hidden] ~ #wheel-admin-trigger { display:none; }
+
+
+
+#home-fade { position:absolute; inset:0; z-index:15; background:#000; }
+
+body.scene-active #wheel-settings-button,
+body.scene-active #sound-meter { display: none !important; }
+
+body[data-wind="off"] #wind-panel { display: none; }
+
+/* The opaque home iframe owns the screen while waiting; do not paint the world behind it. */
+body.home-waiting #viewport { visibility: hidden; }
+
+/* Cover the full game while switching into the ending iframe. */
+#ending-fade { position:absolute; inset:0; z-index:16; background:#000; opacity:0; will-change:opacity; pointer-events:auto; }
+#ending-fade[hidden] { display:none; }
