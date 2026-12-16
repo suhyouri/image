@@ -2,7 +2,11 @@
 <html lang="ko">
   <head>
     <script src="./assets/main/scene-health.js?v=recovery1"></script>
-    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>수술실 · This Midge</title>
@@ -130,23 +134,40 @@
       #wheel-controller label {
         display: block;
       }
-      #wheel-controller { color: #fff; }
+      #wheel-controller {
+        color: #fff;
+      }
     </style>
     <link rel="stylesheet" href="./assets/main/sound-meter.css" />
     <script src="./assets/main/sound-meter.js?input-audio1"></script>
     <script src="./assets/main/scene-audio-input.js?v=1"></script>
     <style>
-      #wheel-settings-button, #sound-meter { display: none !important; }
-    </style>
-      <style id="kiosk-cursor">
-      @media (display-mode: fullscreen) {
-        html, body, body * { cursor: none !important; }
+      #wheel-settings-button,
+      #sound-meter {
+        display: none !important;
       }
-      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html,
+        body,
+        body * {
+          cursor: none !important;
+        }
+      }
+      :fullscreen,
+      :fullscreen * {
+        cursor: none !important;
+      }
     </style>
     <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
-</head>
-  <body data-wheel-scene intro="on" data-sound="off">
+  </head>
+  <body
+    data-wheel-scene
+    intro="on
+  "
+    data-sound="off"
+  >
     <main id="screen" aria-label="수술실">
       <canvas id="stage" width="1024" height="600" aria-hidden="true"></canvas>
       <h1 class="caption" id="title" hidden>
@@ -169,7 +190,14 @@
       </div>
       <p id="loading" role="status">장면을 불러오는 중…</p>
       <p id="status" class="sr-only" role="status"></p>
-      <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
+      <button
+        id="wheel-settings-button"
+        type="button"
+        aria-controls="wheel-controller"
+        hidden
+      >
+        핸들 연결
+      </button>
     </main>
     <audio
       id="surgery-buzz"
@@ -259,9 +287,11 @@
       const movementKeys = new Set();
       let pointer;
       const wheelActionDegrees = 30;
-      let wheelAt = -Infinity, wheelSequence = null;
+      let wheelAt = -Infinity,
+        wheelSequence = null;
       let wheelWipeStart = null;
-      let wheelLeft = 0, wheelRight = 0;
+      let wheelLeft = 0,
+        wheelRight = 0;
       let wheelWasInGame = false;
 
       let running = window.parent === window;
@@ -542,9 +572,8 @@
 
       const missSound = window.midgeSound.audio("./scenes/scene_10/miss.flac");
 
-      const wipeSounds = Array.from(
-        { length: 4 },
-        (_, index) => window.midgeSound.audio(`./scenes/scene_10/wipe-0${index + 1}.flac`),
+      const wipeSounds = Array.from({ length: 4 }, (_, index) =>
+        window.midgeSound.audio(`./scenes/scene_10/wipe-0${index + 1}.flac`),
       );
 
       function wipeTear() {
@@ -580,10 +609,13 @@
           const step = elapsed - previous;
           previous = elapsed;
           game.time += step;
-          const keyboardDirection = Number(movementKeys.has("ArrowUp")) -
+          const keyboardDirection =
+            Number(movementKeys.has("ArrowUp")) -
             Number(movementKeys.has("ArrowLeft"));
-          const wheelDirection = performance.now() - wheelAt <= 160 ? -wheelLeft : 0;
-          const direction = pointer?.direction ?? (keyboardDirection || wheelDirection);
+          const wheelDirection =
+            performance.now() - wheelAt <= 160 ? -wheelLeft : 0;
+          const direction =
+            pointer?.direction ?? (keyboardDirection || wheelDirection);
           const move = direction * timing.tissueSpeed * step;
           game.tissueX = Math.max(
             leftLimit,
@@ -609,7 +641,7 @@
       async function playGame() {
         game.active = true;
         hint.hidden = false;
-        label(hint, "왼손: 선택   오른손: 닦기");
+        label(hint, "이동: ← ↑ 눈물닦기: →");
         status.textContent =
           "왼손 핸들을 돌려 티슈를 좌우로 움직이고, 오른손을 30도 돌려 눈물을 닦으세요.";
         drawGame();
@@ -982,10 +1014,13 @@
           const inward = wheelFresh && wheelLeft < 0 && wheelRight < 0;
           const playbackRate = inward ? -4 : outward ? 4 : 1;
           if (advancing)
-            introPosition = Math.max(0, Math.min(
-              duration,
-              introPosition + Math.min(50, now - previous) * playbackRate,
-            ));
+            introPosition = Math.max(
+              0,
+              Math.min(
+                duration,
+                introPosition + Math.min(50, now - previous) * playbackRate,
+              ),
+            );
           previous = now;
           if (advancing && introPosition === duration) {
             introPlaying = false;
@@ -1060,16 +1095,18 @@
         if (document.hidden) clearMovement();
       });
       window.addEventListener("message", (event) => {
-        if (
-          event.source !== window.parent ||
-          event.origin !== parentOrigin
-        )
+        if (event.source !== window.parent || event.origin !== parentOrigin)
           return;
         const input = event.data;
         if (input?.type === "midge-wheel-input") {
-          if (!running || document.hidden ||
-              ![input.left, input.right].every(Number.isFinite)) return;
-          const continuous = performance.now() - wheelAt <= 160 &&
+          if (
+            !running ||
+            document.hidden ||
+            ![input.left, input.right].every(Number.isFinite)
+          )
+            return;
+          const continuous =
+            performance.now() - wheelAt <= 160 &&
             wheelSequence === input.angleSequence;
           wheelAt = performance.now();
           wheelSequence = input.angleSequence;
@@ -1089,7 +1126,10 @@
             wheelWasInGame = true;
             return;
           }
-          if (Math.abs(rightDegrees - wheelWipeStart) >= wheelActionDegrees - 1e-8) {
+          if (
+            Math.abs(rightDegrees - wheelWipeStart) >=
+            wheelActionDegrees - 1e-8
+          ) {
             wheelWipeStart = rightDegrees;
             wipeTear();
           }

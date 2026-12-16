@@ -2,12 +2,18 @@
 <html lang="ko">
   <head>
     <script src="./assets/main/scene-health.js?v=recovery1"></script>
-    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>의사를 신앙화 하기 · This Midge</title>
     <style>
-      * { box-sizing: border-box; }
+      * {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
         min-height: 100vh;
@@ -37,34 +43,57 @@
       }
       .portrait {
         transform-origin: 50% 0;
-        transform:
-          translate(calc(var(--frame-x, 0) * 100cqw / 1024), calc(var(--frame-y) * 100cqw / 1024))
+        transform: translate(
+            calc(var(--frame-x, 0) * 100cqw / 1024),
+            calc(var(--frame-y) * 100cqw / 1024)
+          )
           scale(var(--frame-scale, 1));
         transition: transform 1.25s ease-in-out;
       }
-      main.revealed .portrait { transform: none; }
+      main.revealed .portrait {
+        transform: none;
+      }
       #glow {
         mix-blend-mode: darken;
         opacity: 0;
       }
       #curtain {
         /* Cut out the white center of the frame (404, 68)–(648, 400). */
-        clip-path: polygon(evenodd,
-          0 0, 100% 0, 100% 100%, 0 100%, 0 0,
-          39.453125% 11.333333%, 63.28125% 11.333333%,
-          63.28125% 66.666667%, 39.453125% 66.666667%,
+        clip-path: polygon(
+          evenodd,
+          0 0,
+          100% 0,
+          100% 100%,
+          0 100%,
+          0 0,
+          39.453125% 11.333333%,
+          63.28125% 11.333333%,
+          63.28125% 66.666667%,
+          39.453125% 66.666667%,
           39.453125% 11.333333%
         );
       }
-      main.revealed #curtain { animation: lift 1.25s ease-in-out both; }
-      main.revealed #glow { animation: dissolve 1.9s ease-out .45s both; }
-      main.revealed #caption { animation: dissolve .5s ease-out 1.05s both; }
+      main.revealed #curtain {
+        animation: lift 1.25s ease-in-out both;
+      }
+      main.revealed #glow {
+        animation: dissolve 1.9s ease-out 0.45s both;
+      }
+      main.revealed #caption {
+        animation: dissolve 0.5s ease-out 1.05s both;
+      }
       @keyframes lift {
-        to { transform: translateY(-100%); }
+        to {
+          transform: translateY(-100%);
+        }
       }
       @keyframes dissolve {
-        from { opacity: 0; }
-        to { opacity: 1; }
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
       }
       .arrow {
         position: absolute;
@@ -87,17 +116,39 @@
         height: 4cqw;
         background: currentColor;
         clip-path: polygon(
-          0 0, 25% 0, 25% 16.6667%, 50% 16.6667%, 50% 33.3333%,
-          75% 33.3333%, 75% 41.6667%, 100% 41.6667%, 100% 58.3333%,
-          75% 58.3333%, 75% 66.6667%, 50% 66.6667%, 50% 83.3333%,
-          25% 83.3333%, 25% 100%, 0 100%
+          0 0,
+          25% 0,
+          25% 16.6667%,
+          50% 16.6667%,
+          50% 33.3333%,
+          75% 33.3333%,
+          75% 41.6667%,
+          100% 41.6667%,
+          100% 58.3333%,
+          75% 58.3333%,
+          75% 66.6667%,
+          50% 66.6667%,
+          50% 83.3333%,
+          25% 83.3333%,
+          25% 100%,
+          0 100%
         );
       }
-      .arrow:hover { color: #ffd48d; }
-      .arrow:focus-visible { outline: 2px solid #fff4d4; }
-      #previous { left: 31.5%; }
-      #previous::before { transform: scaleX(-1); }
-      #confirm { left: 71%; }
+      .arrow:hover {
+        color: #ffd48d;
+      }
+      .arrow:focus-visible {
+        outline: 2px solid #fff4d4;
+      }
+      #previous {
+        left: 31.5%;
+      }
+      #previous::before {
+        transform: scaleX(-1);
+      }
+      #confirm {
+        left: 71%;
+      }
       #scene-title {
         position: absolute;
         top: 50%;
@@ -140,7 +191,9 @@
         place-items: center;
         margin: 0;
         background: #300b10;
-        font: 16px system-ui, sans-serif;
+        font:
+          16px system-ui,
+          sans-serif;
       }
       .sr-only {
         position: absolute;
@@ -150,12 +203,22 @@
         clip-path: inset(50%);
         white-space: nowrap;
       }
-      [hidden] { display: none !important; }
+      [hidden] {
+        display: none !important;
+      }
       @media (prefers-reduced-motion: reduce) {
-        .portrait { transition: none; }
-        main.revealed #curtain { transform: translateY(-100%); animation: none; }
+        .portrait {
+          transition: none;
+        }
+        main.revealed #curtain {
+          transform: translateY(-100%);
+          animation: none;
+        }
         main.revealed #glow,
-        main.revealed #caption { opacity: 1; animation: none; }
+        main.revealed #caption {
+          opacity: 1;
+          animation: none;
+        }
       }
       #wheel-settings-button,
       #wheel-controller {
@@ -174,38 +237,112 @@
       #wheel-controller label {
         display: block;
       }
-      #wheel-controller { color: #fff; }
+      #wheel-controller {
+        color: #fff;
+      }
     </style>
     <link rel="stylesheet" href="./assets/main/sound-meter.css" />
     <script src="./assets/main/sound-meter.js?input-audio1"></script>
     <script src="./assets/main/scene-audio-input.js?v=1"></script>
     <script src="./assets/main/scene-sound.js"></script>
     <style>
-      #wheel-settings-button, #sound-meter { display: none !important; }
+      #wheel-settings-button,
+      #sound-meter {
+        display: none !important;
+      }
     </style>
     <style id="kiosk-cursor">
       @media (display-mode: fullscreen) {
-        html, body, body * { cursor: none !important; }
+        html,
+        body,
+        body * {
+          cursor: none !important;
+        }
       }
-      :fullscreen, :fullscreen * { cursor: none !important; }
+      :fullscreen,
+      :fullscreen * {
+        cursor: none !important;
+      }
     </style>
-      <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
-</head>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+  </head>
   <body data-wheel-scene data-sound="off">
-    <main id="screen" aria-label="의사를 신앙화 하기" aria-describedby="controls">
-      <img class="layer portrait" src="./scenes/scene_08/scene_08_dc_01.png" data-temple="true" style="--frame-x: -8; --frame-y: 36" alt="" />
-      <img class="layer portrait" src="./scenes/scene_08/scene_08_dc_00.png" style="--frame-y: 56" alt="" hidden />
-      <img class="layer portrait" src="./scenes/scene_08/scene_08_dc_02.png" style="--frame-x: 8; --frame-y: 80; --frame-scale: 0.8" alt="" hidden />
-      <img class="layer portrait" src="./scenes/scene_08/scene_08_dc_03.png" style="--frame-x: 60; --frame-y: 24" alt="" hidden />
-      <img class="layer portrait" src="./scenes/scene_08/scene_08_dc_04.png" style="--frame-y: 48" alt="" hidden />
-      <img class="layer portrait" src="./scenes/scene_08/scene_08_dc_05.png" style="--frame-x: 12; --frame-y: 20" alt="" hidden />
-      <img class="layer" id="glow" src="./scenes/scene_08/scene_08_glow.png" alt="" />
-      <img class="layer" id="curtain" src="./scenes/scene_08/scene_08_red-bg.png" alt="" />
+    <main
+      id="screen"
+      aria-label="의사를 신앙화 하기"
+      aria-describedby="controls"
+    >
+      <img
+        class="layer portrait"
+        src="./scenes/scene_08/scene_08_dc_01.png"
+        data-temple="true"
+        style="--frame-x: -8; --frame-y: 36"
+        alt=""
+      />
+      <img
+        class="layer portrait"
+        src="./scenes/scene_08/scene_08_dc_00.png"
+        style="--frame-y: 56"
+        alt=""
+        hidden
+      />
+      <img
+        class="layer portrait"
+        src="./scenes/scene_08/scene_08_dc_02.png"
+        style="--frame-x: 8; --frame-y: 80; --frame-scale: 0.8"
+        alt=""
+        hidden
+      />
+      <img
+        class="layer portrait"
+        src="./scenes/scene_08/scene_08_dc_03.png"
+        style="--frame-x: 60; --frame-y: 24"
+        alt=""
+        hidden
+      />
+      <img
+        class="layer portrait"
+        src="./scenes/scene_08/scene_08_dc_04.png"
+        style="--frame-y: 48"
+        alt=""
+        hidden
+      />
+      <img
+        class="layer portrait"
+        src="./scenes/scene_08/scene_08_dc_05.png"
+        style="--frame-x: 12; --frame-y: 20"
+        alt=""
+        hidden
+      />
+      <img
+        class="layer"
+        id="glow"
+        src="./scenes/scene_08/scene_08_glow.png"
+        alt=""
+      />
+      <img
+        class="layer"
+        id="curtain"
+        src="./scenes/scene_08/scene_08_red-bg.png"
+        alt=""
+      />
       <div id="choices" hidden>
-        <button class="arrow" id="previous" type="button" aria-label="이전 의사선생님"></button>
-        <button class="arrow" id="confirm" type="button" aria-label="이 의사선생님으로 확정"></button>
+        <button
+          class="arrow"
+          id="previous"
+          type="button"
+          aria-label="이전 의사선생님"
+        ></button>
+        <button
+          class="arrow"
+          id="confirm"
+          type="button"
+          aria-label="이 의사선생님으로 확정"
+        ></button>
       </div>
-      <h1 id="scene-title" aria-label="의사를 신앙화 하기" hidden><canvas aria-hidden="true"></canvas></h1>
+      <h1 id="scene-title" aria-label="의사를 신앙화 하기" hidden>
+        <canvas aria-hidden="true"></canvas>
+      </h1>
       <p id="caption" hidden><canvas aria-hidden="true"></canvas></p>
       <p id="controls" class="sr-only">
         왼손 핸들을 바깥으로 30도 돌리면 다음, 안쪽으로 30도 돌리면 이전
@@ -214,11 +351,30 @@
       </p>
       <p id="status" class="sr-only" role="status"></p>
       <p id="loading">장면을 불러오는 중…</p>
-      <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
+      <button
+        id="wheel-settings-button"
+        type="button"
+        aria-controls="wheel-controller"
+        hidden
+      >
+        핸들 연결
+      </button>
     </main>
-    <audio id="temple-sound" src="./scenes/scene_08/effect-temple.wav" preload="auto"></audio>
-    <audio id="select-sound" src="./scenes/scene_08/effect-select.wav" preload="auto"></audio>
-    <audio id="confirm-sound" src="./scenes/scene_08/effect-confirm.wav" preload="auto"></audio>
+    <audio
+      id="temple-sound"
+      src="./scenes/scene_08/effect-temple.wav"
+      preload="auto"
+    ></audio>
+    <audio
+      id="select-sound"
+      src="./scenes/scene_08/effect-select.wav"
+      preload="auto"
+    ></audio>
+    <audio
+      id="confirm-sound"
+      src="./scenes/scene_08/effect-confirm.wav"
+      preload="auto"
+    ></audio>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
     <script src="./assets/main/scene-session.js"></script>
@@ -236,8 +392,10 @@
       let selected = 0;
       const wheelActionDegrees = 30;
       let sceneRunning = true;
-      let wheelTime = -Infinity, wheelSequence = null;
-      let selectionStart = null, confirmStart = null;
+      let wheelTime = -Infinity,
+        wheelSequence = null;
+      let selectionStart = null,
+        confirmStart = null;
       const selectSound = document.getElementById("select-sound");
       const templeSound = document.getElementById("temple-sound");
       const confirmSound = document.getElementById("confirm-sound");
@@ -268,34 +426,39 @@
         const audio = new AudioContext();
         try {
           await audio.resume();
-          const source = await window.midgePlaySceneCue(audio, "choir", 5.35, offline => {
-            const choir = offline.createPeriodicWave(
-              new Float32Array(7),
-              new Float32Array([0, 1, .35, .19, .07, .13, .04]),
-            );
-            const chords = [
-              { offset: 0, notes: [48, 55, 60, 64, 67] },
-              { offset: 1.35, notes: [53, 60, 65, 69, 72] },
-              { offset: 2.7, notes: [48, 55, 64, 67, 72] },
-            ];
-            const start = offline.currentTime + .03;
-            for (const { offset, notes } of chords) {
-              const entrance = start + offset;
-              const release = entrance + 2.35;
-              for (const note of notes) {
-                const voice = offline.createOscillator();
-                const envelope = offline.createGain();
-                voice.setPeriodicWave(choir);
-                voice.frequency.value = 440 * 2 ** ((note - 69) / 12);
-                envelope.gain.setValueAtTime(0, entrance);
-                envelope.gain.linearRampToValueAtTime(.037, entrance + .48);
-                envelope.gain.exponentialRampToValueAtTime(.0001, release);
-                voice.connect(envelope).connect(offline.destination);
-                voice.start(entrance);
-                voice.stop(release);
+          const source = await window.midgePlaySceneCue(
+            audio,
+            "choir",
+            5.35,
+            (offline) => {
+              const choir = offline.createPeriodicWave(
+                new Float32Array(7),
+                new Float32Array([0, 1, 0.35, 0.19, 0.07, 0.13, 0.04]),
+              );
+              const chords = [
+                { offset: 0, notes: [48, 55, 60, 64, 67] },
+                { offset: 1.35, notes: [53, 60, 65, 69, 72] },
+                { offset: 2.7, notes: [48, 55, 64, 67, 72] },
+              ];
+              const start = offline.currentTime + 0.03;
+              for (const { offset, notes } of chords) {
+                const entrance = start + offset;
+                const release = entrance + 2.35;
+                for (const note of notes) {
+                  const voice = offline.createOscillator();
+                  const envelope = offline.createGain();
+                  voice.setPeriodicWave(choir);
+                  voice.frequency.value = 440 * 2 ** ((note - 69) / 12);
+                  envelope.gain.setValueAtTime(0, entrance);
+                  envelope.gain.linearRampToValueAtTime(0.037, entrance + 0.48);
+                  envelope.gain.exponentialRampToValueAtTime(0.0001, release);
+                  voice.connect(envelope).connect(offline.destination);
+                  voice.start(entrance);
+                  voice.stop(release);
+                }
               }
-            }
-          });
+            },
+          );
           if (source) source.onended = () => audio.close();
         } catch {
           await audio.close();
@@ -314,10 +477,13 @@
         window.midgeScene.complete(5700);
       }
 
-      document.querySelector("#previous").addEventListener("click", () => cycle(-1));
+      document
+        .querySelector("#previous")
+        .addEventListener("click", () => cycle(-1));
       document.querySelector("#confirm").addEventListener("click", confirm);
       window.addEventListener("keydown", (event) => {
-        if (choices.hidden || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (choices.hidden || event.altKey || event.ctrlKey || event.metaKey)
+          return;
         if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
           event.preventDefault();
           cycle(event.key === "ArrowLeft" ? -1 : 1);
@@ -335,13 +501,23 @@
           wheelTime = -Infinity;
           return;
         }
-        if (input?.type !== "midge-wheel-input" || !sceneRunning || document.hidden) return;
+        if (
+          input?.type !== "midge-wheel-input" ||
+          !sceneRunning ||
+          document.hidden
+        )
+          return;
         const { leftDegrees, rightDegrees, angleSequence } = input;
-        if (choices.hidden || ![leftDegrees, rightDegrees].every(Number.isFinite)) {
+        if (
+          choices.hidden ||
+          ![leftDegrees, rightDegrees].every(Number.isFinite)
+        ) {
           wheelTime = -Infinity;
           return;
         }
-        const continuous = performance.now() - wheelTime <= 160 && wheelSequence === angleSequence;
+        const continuous =
+          performance.now() - wheelTime <= 160 &&
+          wheelSequence === angleSequence;
         wheelTime = performance.now();
         wheelSequence = angleSequence;
         if (!continuous) {
@@ -357,14 +533,21 @@
         confirmStart = Math.min(confirmStart, rightDegrees);
         if (rightDegrees - confirmStart >= wheelActionDegrees - 1e-8) confirm();
       });
-      function clearWheelInput() { wheelTime = -Infinity; }
+      function clearWheelInput() {
+        wheelTime = -Infinity;
+      }
       window.addEventListener("blur", clearWheelInput);
       document.addEventListener("visibilitychange", clearWheelInput);
 
-      Promise.all(Array.from(stage.querySelectorAll("img"), (image) => image.decode()))
+      Promise.all(
+        Array.from(stage.querySelectorAll("img"), (image) => image.decode()),
+      )
         .then(() => {
           loading.hidden = true;
-          window.midgeBitmapText.draw(title.querySelector("canvas"), title.getAttribute("aria-label"));
+          window.midgeBitmapText.draw(
+            title.querySelector("canvas"),
+            title.getAttribute("aria-label"),
+          );
           window.midgeSceneHealth?.ready();
           title.hidden = false;
           setTimeout(() => {
@@ -372,12 +555,13 @@
             showCaption("어떤 의사선생님이 나를 고쳐줄 수 있을까...");
             setTimeout(() => {
               caption.classList.add("controls");
-              showCaption("왼손: 선택   오른손: 결정");
+              showCaption("선택이동:↑  결정:→");
               setTimeout(() => {
                 caption.hidden = true;
                 caption.classList.remove("controls");
                 choices.hidden = false;
-                status.textContent = document.getElementById("controls").textContent;
+                status.textContent =
+                  document.getElementById("controls").textContent;
               }, 4000);
             }, 3000);
           }, 2000);

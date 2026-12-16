@@ -2,7 +2,11 @@
 <html lang="ko">
   <head>
     <script src="./assets/main/scene-health.js?v=recovery1"></script>
-    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>어느 병원에 갈까? · This Midge</title>
@@ -84,7 +88,8 @@
         background: #fff;
       }
       #caption canvas,
-      #throw canvas, #lift canvas {
+      #throw canvas,
+      #lift canvas {
         display: block;
         width: auto;
         image-rendering: pixelated;
@@ -99,7 +104,8 @@
         display: grid;
         gap: 0.3cqw;
       }
-      #throw, #lift {
+      #throw,
+      #lift {
         position: absolute;
         right: 5%;
         bottom: 5%;
@@ -109,19 +115,26 @@
         cursor: pointer;
         touch-action: none;
       }
-      #throw canvas, #lift canvas {
+      #throw canvas,
+      #lift canvas {
         height: 3.4cqw;
       }
-      #throw:focus-visible, #lift:focus-visible {
+      #throw:focus-visible,
+      #lift:focus-visible {
         outline: 2px solid #274a25;
         outline-offset: 3px;
       }
-      #lift { right: 12%; }
-      #throw:disabled { opacity: .4; cursor: default; }
+      #lift {
+        right: 12%;
+      }
+      #throw:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
       #dice-view {
         --die: 14.5cqw;
         --half: calc(var(--die) / 2);
-        --bevel: calc(var(--die) * .08);
+        --bevel: calc(var(--die) * 0.08);
         --flat: calc(var(--die) - 2 * var(--bevel));
         --edge-width: calc(var(--bevel) * 1.414214);
         --edge-depth: calc((var(--half) - var(--bevel) / 2) * 1.414214);
@@ -147,7 +160,8 @@
         backface-visibility: hidden;
         transform: var(--face-turn) translateZ(var(--half));
       }
-      .face canvas, .bevel canvas {
+      .face canvas,
+      .bevel canvas {
         display: block;
         width: 100%;
         height: 100%;
@@ -162,11 +176,20 @@
         margin-left: calc(var(--facet-width) / -2);
         margin-top: calc(var(--facet-height) / -2);
         backface-visibility: hidden;
-        transform: rotateY(var(--yaw)) rotateX(var(--pitch)) translateZ(var(--depth)) translateY(var(--shift, 0px));
+        transform: rotateY(var(--yaw)) rotateX(var(--pitch))
+          translateZ(var(--depth)) translateY(var(--shift, 0px));
       }
-      .edge { --depth: var(--edge-depth); }
-      .edge.vertical { --facet-width: var(--edge-width); --facet-height: var(--flat); }
-      .edge.horizontal { --facet-width: var(--flat); --facet-height: var(--edge-width); }
+      .edge {
+        --depth: var(--edge-depth);
+      }
+      .edge.vertical {
+        --facet-width: var(--edge-width);
+        --facet-height: var(--flat);
+      }
+      .edge.horizontal {
+        --facet-width: var(--flat);
+        --facet-height: var(--edge-width);
+      }
       .corner {
         --facet-width: var(--edge-width);
         --facet-height: var(--corner-height);
@@ -236,24 +259,40 @@
       #wheel-controller label {
         display: block;
       }
-      #wheel-controller { color: #fff; }
+      #wheel-controller {
+        color: #fff;
+      }
     </style>
     <link rel="stylesheet" href="./assets/main/sound-meter.css" />
     <script src="./assets/main/sound-meter.js?input-audio1"></script>
     <script src="./assets/main/scene-audio-input.js?v=1"></script>
     <style>
-      #wheel-settings-button, #sound-meter { display: none !important; }
-    </style>
-      <style id="kiosk-cursor">
-      @media (display-mode: fullscreen) {
-        html, body, body * { cursor: none !important; }
+      #wheel-settings-button,
+      #sound-meter {
+        display: none !important;
       }
-      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html,
+        body,
+        body * {
+          cursor: none !important;
+        }
+      }
+      :fullscreen,
+      :fullscreen * {
+        cursor: none !important;
+      }
     </style>
     <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
-</head>
+  </head>
   <body data-wheel-scene data-sound="off">
-    <main id="screen" aria-label="주사위로 병원 고르기" aria-describedby="controls">
+    <main
+      id="screen"
+      aria-label="주사위로 병원 고르기"
+      aria-describedby="controls"
+    >
       <canvas id="stage" width="1024" height="600" aria-hidden="true"></canvas>
       <img id="portrait" alt="" hidden />
       <div id="shadow" aria-hidden="true" hidden></div>
@@ -262,27 +301,46 @@
         <div id="caption-title" aria-hidden="true" hidden></div>
         <div id="caption-lines" aria-hidden="true"></div>
       </section>
-      <button id="lift" type="button" aria-label="주사위 들어 올리기" hidden><canvas aria-hidden="true"></canvas></button>
-      <button
-        id="throw"
-        type="button"
-        aria-label="주사위 놓기"
-        hidden
-      >
+      <button id="lift" type="button" aria-label="주사위 들어 올리기" hidden>
+        <canvas aria-hidden="true"></canvas>
+      </button>
+      <button id="throw" type="button" aria-label="주사위 놓기" hidden>
         <canvas aria-hidden="true"></canvas>
       </button>
       <p id="controls" class="sr-only">
         위 방향키나 화면의 위 화살표 버튼을 누르고 있으면 주사위가 올라갑니다.
-        손을 떼면 높이를 유지합니다. 오른쪽 방향키나 오른쪽 화살표 버튼을 누르면 놓습니다.
-        왼손 핸들로 주사위를 띄우고 오른손 핸들을 30도 돌리면 굴립니다.
+        손을 떼면 높이를 유지합니다. 오른쪽 방향키나 오른쪽 화살표 버튼을 누르면
+        놓습니다. 왼손 핸들로 주사위를 띄우고 오른손 핸들을 30도 돌리면
+        굴립니다.
       </p>
       <p id="status" class="sr-only" role="status"></p>
       <p id="loading">장면을 불러오는 중…</p>
-      <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
+      <button
+        id="wheel-settings-button"
+        type="button"
+        aria-controls="wheel-controller"
+        hidden
+      >
+        핸들 연결
+      </button>
     </main>
-    <audio id="scene-music" src="./scenes/scene_07/bg.wav" preload="auto" loop></audio>
-    <audio id="dice-sound" src="./scenes/scene_07/dice-rolling.wav" preload="auto" loop></audio>
-    <audio id="result-sound" src="./scenes/scene_07/kukung_shock.wav" preload="auto"></audio>
+    <audio
+      id="scene-music"
+      src="./scenes/scene_07/bg.wav"
+      preload="auto"
+      loop
+    ></audio>
+    <audio
+      id="dice-sound"
+      src="./scenes/scene_07/dice-rolling.wav"
+      preload="auto"
+      loop
+    ></audio>
+    <audio
+      id="result-sound"
+      src="./scenes/scene_07/kukung_shock.wav"
+      preload="auto"
+    ></audio>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
     <script src="./assets/main/scene-session.js"></script>
@@ -306,12 +364,12 @@
           resultSound.pause();
         } else {
           if (sceneMusic.paused) sceneMusic.play().catch(() => {});
-          if (phase === "rolling" && diceSound.paused) diceSound.play().catch(() => {});
+          if (phase === "rolling" && diceSound.paused)
+            diceSound.play().catch(() => {});
         }
       }
       window.addEventListener("keydown", syncAudio);
       window.addEventListener("pointerdown", syncAudio);
-
 
       const hospitals = [
         {
@@ -435,7 +493,9 @@
       let lastLeftTurn = -Infinity;
       let sceneRunning = true;
       const rollDegrees = 30;
-      let rollStart = null, rollSequence = null, rollAt = -Infinity;
+      let rollStart = null,
+        rollSequence = null,
+        rollAt = -Infinity;
       let throwState;
       let result = 0;
       const die = { y: liftStartY, xAngle: -25, yAngle: 32 };
@@ -457,7 +517,12 @@
         return svg;
       }
 
-      function makeDieTexture(lightness, layout = [], columns = 74, rows = columns) {
+      function makeDieTexture(
+        lightness,
+        layout = [],
+        columns = 74,
+        rows = columns,
+      ) {
         const stride = columns + 2;
         const tones = new Float32Array(stride * (rows + 2));
         const texture = document.createElement("canvas");
@@ -465,16 +530,20 @@
         texture.height = rows;
         const brush = texture.getContext("2d");
         const pixels = brush.createImageData(columns, rows);
-        const pips = layout.map(([x, y]) => [x * columns / 16, y * rows / 16]);
+        const pips = layout.map(([x, y]) => [
+          (x * columns) / 16,
+          (y * rows) / 16,
+        ]);
 
         for (let y = 0; y < rows; y++) {
           for (let x = 0; x < columns; x++) {
             const edge = Math.min(x, y, columns - 1 - x, rows - 1 - y);
             const gradient = x / columns + y / rows;
             let tone = lightness + 17 - gradient * 21.46;
-            if (pips.length) tone -= Math.max(0, 3 - edge) * (gradient > 1 ? 8 : 3);
+            if (pips.length)
+              tone -= Math.max(0, 3 - edge) * (gradient > 1 ? 8 : 3);
             for (const [cx, cy] of pips) {
-              const distance = Math.hypot(x + .5 - cx, y + .5 - cy);
+              const distance = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
               const coverage = Math.max(0, Math.min(1, (8.7 - distance) / 2.2));
               const pipTone = 22 + Math.max(0, cy - y) * 4;
               tone += (pipTone - tone) * coverage;
@@ -561,17 +630,24 @@
       let hospitalVisibleCount = -1;
 
       function hospitalReadingTime(text) {
-        return Math.max(4500, Array.from(text).length * hospitalCharacterDelay + 2000);
+        return Math.max(
+          4500,
+          Array.from(text).length * hospitalCharacterDelay + 2000,
+        );
       }
 
       function drawHospitalCaption(elapsed) {
-        const count = Math.min(hospitalCaptionText.length,
-          Math.floor(elapsed / hospitalCharacterDelay));
+        const count = Math.min(
+          hospitalCaptionText.length,
+          Math.floor(elapsed / hospitalCharacterDelay),
+        );
         if (count === hospitalVisibleCount) return;
         hospitalVisibleCount = count;
         const start = Math.max(0, count - hospitalCaptionColumns);
         const visible = hospitalCaptionText.slice(start, count).join("");
-        captionLines.replaceChildren(textCanvas(visible.padEnd(hospitalCaptionColumns, " ")));
+        captionLines.replaceChildren(
+          textCanvas(visible.padEnd(hospitalCaptionColumns, " ")),
+        );
       }
 
       function showCaption(text, hospital) {
@@ -599,9 +675,12 @@
         }
         showRow(0);
         for (let index = 1; index < rows.length; index++) {
-          setTimeout(() => {
-            if (phase === "hospital") showRow(index);
-          }, hospitalReadingTime(text) * index / rows.length);
+          setTimeout(
+            () => {
+              if (phase === "hospital") showRow(index);
+            },
+            (hospitalReadingTime(text) * index) / rows.length,
+          );
         }
         status.textContent = hospital
           ? `${result}. ${hospital.name}. ${text}`
@@ -617,7 +696,7 @@
         changePhase("controls", now);
         context.drawImage(assets.dice, 0, 0);
         throwButton.hidden = liftButton.hidden = true;
-        showCaption("왼손: 주사위 띄우기   오른손: 주사위 굴리기");
+        showCaption("주사위 띄우기:↑ 주사위 굴리기:→");
         setTimeout(() => {
           if (phase !== "controls") return;
           changePhase("dice", performance.now());
@@ -729,16 +808,16 @@
         const wheelTurning = now - lastLeftTurn < wheelReleaseDelay;
         if (phase === "consider" && elapsed >= 1800) {
           showDice(now);
-        } else if (
-          phase === "dice" &&
-          wheelTurning &&
-          leftWheelSpeed >= 0.12
-        ) {
+        } else if (phase === "dice" && wheelTurning && leftWheelSpeed >= 0.12) {
           beginLift("wheel", now);
         } else if (phase === "lifting") {
-          if ((liftSource === "wheel" && wheelTurning) || (liftSource === "key" && holdingUp) ||
-                     (liftSource === "button" && holdingLiftButton)) {
-            const turnAmount = (dt / 950) * (liftSource === "wheel" ? leftWheelSpeed : 1);
+          if (
+            (liftSource === "wheel" && wheelTurning) ||
+            (liftSource === "key" && holdingUp) ||
+            (liftSource === "button" && holdingLiftButton)
+          ) {
+            const turnAmount =
+              (dt / 950) * (liftSource === "wheel" ? leftWheelSpeed : 1);
             charge = Math.min(1, charge + turnAmount);
             die.y = liftStartY - maxLift * charge;
             die.xAngle = (die.xAngle + 105 * turnAmount) % 360;
@@ -760,8 +839,13 @@
       }
 
       window.addEventListener("keydown", (event) => {
-        if (!["ArrowUp", "ArrowRight"].includes(event.key) ||
-            event.metaKey || event.ctrlKey || event.altKey) return;
+        if (
+          !["ArrowUp", "ArrowRight"].includes(event.key) ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.altKey
+        )
+          return;
         event.preventDefault();
         if (event.repeat) return;
         if (event.key === "ArrowUp") {
@@ -787,27 +871,40 @@
         lastTime = undefined;
       });
       liftButton.addEventListener("pointerdown", (event) => {
-        if (!event.isPrimary || event.button !== 0 ||
-            (phase !== "dice" && phase !== "lifting")) return;
+        if (
+          !event.isPrimary ||
+          event.button !== 0 ||
+          (phase !== "dice" && phase !== "lifting")
+        )
+          return;
         event.preventDefault();
         liftButton.setPointerCapture(event.pointerId);
         holdingLiftButton = true;
         if (phase === "dice") beginLift("button", performance.now());
         else liftSource = "button";
       });
-      for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
-        liftButton.addEventListener(eventName, () => { holdingLiftButton = false; });
+      for (const eventName of [
+        "pointerup",
+        "pointercancel",
+        "lostpointercapture",
+      ]) {
+        liftButton.addEventListener(eventName, () => {
+          holdingLiftButton = false;
+        });
       }
       liftButton.addEventListener("click", (event) => {
-        if (event.detail !== 0 || (phase !== "dice" && phase !== "lifting")) return;
+        if (event.detail !== 0 || (phase !== "dice" && phase !== "lifting"))
+          return;
         if (phase === "dice") beginLift("button", performance.now());
-        charge = Math.min(1, charge + .25);
+        charge = Math.min(1, charge + 0.25);
         die.y = liftStartY - maxLift * charge;
         die.xAngle = -25 + 105 * charge;
         die.yAngle = 32 + 100 * charge;
         paintDie();
       });
-      throwButton.addEventListener("click", () => releaseDie(performance.now()));
+      throwButton.addEventListener("click", () =>
+        releaseDie(performance.now()),
+      );
       window.addEventListener("message", (event) => {
         if (event.source !== parent || event.origin !== location.origin) return;
         const input = event.data;
@@ -817,8 +914,13 @@
           holdingUp = holdingLiftButton = false;
           return;
         }
-        if (input?.type !== "midge-wheel-input" || !sceneRunning || document.hidden ||
-            ![input.left, input.right].every(Number.isFinite)) return;
+        if (
+          input?.type !== "midge-wheel-input" ||
+          !sceneRunning ||
+          document.hidden ||
+          ![input.left, input.right].every(Number.isFinite)
+        )
+          return;
         leftWheelSpeed = Math.min(1, Math.abs(input.left));
         if (leftWheelSpeed >= 0.12) lastLeftTurn = performance.now();
         const now = performance.now();
@@ -827,7 +929,8 @@
           rollAt = -Infinity;
           return;
         }
-        const continuous = now - rollAt <= 160 && rollSequence === input.angleSequence;
+        const continuous =
+          now - rollAt <= 160 && rollSequence === input.angleSequence;
         rollAt = now;
         rollSequence = input.angleSequence;
         if (!continuous) rollStart = degree;
@@ -849,7 +952,9 @@
         loadImage("./scenes/scene_07/scene_07_dice.png"),
         loadImage("./scenes/scene_07/scene_07_isee.png"),
         Promise.all(
-          hospitals.map((_, index) => loadImage(`./scenes/scene_07/scene_07_${index + 1}.png`)),
+          hospitals.map((_, index) =>
+            loadImage(`./scenes/scene_07/scene_07_${index + 1}.png`),
+          ),
         ),
         Promise.all(
           hospitals.map((hospital) =>
@@ -875,9 +980,14 @@
           context.imageSmoothingEnabled = false;
           loading.hidden = true;
           syncAudio();
-          const previewHospital = Number(new URLSearchParams(location.search).get("hospital"));
-          if (Number.isInteger(previewHospital) && previewHospital >= 1 &&
-              previewHospital <= hospitals.length) {
+          const previewHospital = Number(
+            new URLSearchParams(location.search).get("hospital"),
+          );
+          if (
+            Number.isInteger(previewHospital) &&
+            previewHospital >= 1 &&
+            previewHospital <= hospitals.length
+          ) {
             result = previewHospital;
             showHospital(performance.now());
             window.midgeSceneHealth?.ready();

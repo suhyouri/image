@@ -120,16 +120,26 @@
     <script src="./assets/main/sound-meter.js?input-audio1"></script>
     <script src="./assets/main/scene-audio-input.js?v=1"></script>
     <style>
-      #wheel-settings-button, #sound-meter { display: none !important; }
-    </style>
-      <style id="kiosk-cursor">
-      @media (display-mode: fullscreen) {
-        html, body, body * { cursor: none !important; }
+      #wheel-settings-button,
+      #sound-meter {
+        display: none !important;
       }
-      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html,
+        body,
+        body * {
+          cursor: none !important;
+        }
+      }
+      :fullscreen,
+      :fullscreen * {
+        cursor: none !important;
+      }
     </style>
     <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
-</head>
+  </head>
   <body data-wheel-scene data-sound="off">
     <main id="screen" aria-label="주사 맞기 미니게임">
       <canvas
@@ -146,7 +156,7 @@
       <p
         id="controls-caption"
         role="status"
-        aria-label="왼손 ↑ ↓   오른손 ← →   양쪽 바깥: 주입"
+        aria-label="키보드: ↑ ↓ ← →  주입: ← →"
         hidden
       >
         <canvas aria-hidden="true"></canvas>
@@ -208,8 +218,7 @@
         playback.catch((error) => {
           if (error.name === "NotAllowedError") {
             if (enableAudio) enableAudio.hidden = false;
-          }
-          else if (error.name !== "AbortError")
+          } else if (error.name !== "AbortError")
             console.warn("장면 01 소리 재생 실패", sound.id, error);
         });
       }
@@ -325,16 +334,29 @@
           Number.isFinite(input.rightDegrees) &&
           Number.isFinite(input.angleSequence)
         ) {
-          if (wheelAngles && fresh && wheelAngles.sequence === input.angleSequence) {
+          if (
+            wheelAngles &&
+            fresh &&
+            wheelAngles.sequence === input.angleSequence
+          ) {
             const leftDelta = input.leftDegrees - wheelAngles.left;
             const rightDelta = input.rightDegrees - wheelAngles.right;
             // A reset/reconnection must never teleport the needle.
-            if (Math.abs(leftDelta) <= 180 && Math.abs(rightDelta) <= 180 && playing && !attachedTarget) {
+            if (
+              Math.abs(leftDelta) <= 180 &&
+              Math.abs(rightDelta) <= 180 &&
+              playing &&
+              !attachedTarget
+            ) {
               wheelDeltaX += rightDelta * wheelPixelsPerDegree * wheelScaleX;
               wheelDeltaY -= leftDelta * wheelPixelsPerDegree * wheelScaleY;
             }
           }
-          wheelAngles = { left: input.leftDegrees, right: input.rightDegrees, sequence: input.angleSequence };
+          wheelAngles = {
+            left: input.leftDegrees,
+            right: input.rightDegrees,
+            sequence: input.angleSequence,
+          };
         } else {
           resetWheelMovement();
         }

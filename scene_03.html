@@ -79,16 +79,26 @@
     <script src="./assets/main/sound-meter.js?input-audio1"></script>
     <script src="./assets/main/scene-audio-input.js?v=1"></script>
     <style>
-      #wheel-settings-button, #sound-meter { display: none !important; }
+      #wheel-settings-button,
+      #sound-meter {
+        display: none !important;
+      }
     </style>
     <style id="kiosk-cursor">
       @media (display-mode: fullscreen) {
-        html, body, body * { cursor: none !important; }
+        html,
+        body,
+        body * {
+          cursor: none !important;
+        }
       }
-      :fullscreen, :fullscreen * { cursor: none !important; }
+      :fullscreen,
+      :fullscreen * {
+        cursor: none !important;
+      }
     </style>
-      <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
-</head>
+    <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
+  </head>
   <body data-wheel-scene data-sound="off">
     <main
       id="screen"
@@ -97,10 +107,10 @@
     >
       <canvas id="scene" width="1024" height="600" aria-hidden="true"></canvas>
       <p class="sr-only" id="instructions">
-        오른쪽 핸들을 돌리는 동안 팔이 돌아갑니다. 왼쪽 핸들을 30도 이상
-        돌리면 정지를 요청합니다. 팔이 90도 미만이면 안내 후 같은 회차를
-        계속합니다. 다섯 회 중 두 회는 360도까지 돌려야 성공하고,
-        나머지 세 회는 90도 이상에서 어깨에 무리가 가기 전에 멈춰야 성공합니다.
+        오른쪽 핸들을 돌리는 동안 팔이 돌아갑니다. 왼쪽 핸들을 30도 이상 돌리면
+        정지를 요청합니다. 팔이 90도 미만이면 안내 후 같은 회차를 계속합니다.
+        다섯 회 중 두 회는 360도까지 돌려야 성공하고, 나머지 세 회는 90도
+        이상에서 어깨에 무리가 가기 전에 멈춰야 성공합니다.
       </p>
       <p class="sr-only" id="status" role="status"></p>
       <p id="error" role="alert" hidden>
@@ -194,7 +204,7 @@
       ];
       const captions = {
         title: "집에서 재활운동",
-        raise: "왼손: 정지   오른손: 이동",
+        raise: "이동: ↑  정지: →",
         caution: "팔을 360도로 돌리는게 도움이 된다던데...",
         hit: "한 번 더 해볼까?",
         fullRotation: "끝까지 돌렸다.",
@@ -972,7 +982,9 @@ SOFTWARE.
       let wheelDriving = false;
       let wheelReceived = -Infinity;
       const stopDegrees = 30;
-      let leftDegrees = null, stopStart = null, wheelAngleSequence = null;
+      let leftDegrees = null,
+        stopStart = null,
+        wheelAngleSequence = null;
       let angle = 0;
       let injuryAngle = fullRotationRounds[0] ? Infinity : randomInjuryAngle();
       let thoughtTime = 0;
@@ -1364,11 +1376,14 @@ SOFTWARE.
           !Number.isFinite(input.right)
         )
           return;
-        const continuous = performance.now() - wheelReceived <= 160 &&
+        const continuous =
+          performance.now() - wheelReceived <= 160 &&
           wheelAngleSequence === input.angleSequence;
         wheelReceived = performance.now();
         wheelAngleSequence = input.angleSequence;
-        leftDegrees = Number.isFinite(input.leftDegrees) ? input.leftDegrees : null;
+        leftDegrees = Number.isFinite(input.leftDegrees)
+          ? input.leftDegrees
+          : null;
         if (phase !== "exercise") {
           stopStart = null;
           return;
@@ -1376,7 +1391,9 @@ SOFTWARE.
         if (!continuous || leftDegrees === null || stopStart === null) {
           stopStart = leftDegrees;
         }
-        const stopRequested = leftDegrees !== null && stopStart !== null &&
+        const stopRequested =
+          leftDegrees !== null &&
+          stopStart !== null &&
           Math.abs(leftDegrees - stopStart) >= stopDegrees - 1e-8;
         if (stopRequested) {
           stopStart = leftDegrees;

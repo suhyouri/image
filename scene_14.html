@@ -456,16 +456,26 @@
     <script src="./assets/main/sound-meter.js?input-audio1"></script>
     <script src="./assets/main/scene-audio-input.js?v=1"></script>
     <style>
-      #wheel-settings-button, #sound-meter { display: none !important; }
-    </style>
-      <style id="kiosk-cursor">
-      @media (display-mode: fullscreen) {
-        html, body, body * { cursor: none !important; }
+      #wheel-settings-button,
+      #sound-meter {
+        display: none !important;
       }
-      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html,
+        body,
+        body * {
+          cursor: none !important;
+        }
+      }
+      :fullscreen,
+      :fullscreen * {
+        cursor: none !important;
+      }
     </style>
     <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
-</head>
+  </head>
   <body data-wheel-scene data-sound="off">
     <div id="display-frame">
       <main id="screen" tabindex="-1" aria-label="하늘을 비난하기">
@@ -602,7 +612,7 @@
         const apologyTitleHold = 3;
         const apologyControlsHold = 6;
         const apologyDialogueStart = apologyTitleHold + apologyControlsHold;
-        const apologyControlsText = "왼손: 상하   오른손: 상하";
+        const apologyControlsText = "왼손: ← ↑ 오른손: ↓ →";
         const apologyCaptions = [
           [apologyDialogueStart, "죄송합니다."],
           [apologyDialogueStart + 5, "제가 기도했는데 왜 안 받아주시는지. . ."],
@@ -652,7 +662,7 @@
         const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
         const titleHold = 1.8;
         const guideHold = 4;
-        const controlsGuideText = "왼손: 시간이동   오른손: 손가락질";
+        const controlsGuideText = "시간이동: ← ↑ 손가락질: ↓ →";
         const lineHeight = 76;
         const scrollDuration = 0.46;
         const countdownLead = 3;
@@ -675,7 +685,8 @@
         const fastForwardStep = 5;
         const wheelSeekSeconds = 10;
         const wheelSeekDegrees = 90;
-        let wheelSeekStart = null, wheelSeekSequence = null;
+        let wheelSeekStart = null,
+          wheelSeekSequence = null;
         let wheelSeekTravel = 0;
         const wheelSeekTimeout = 1000;
         let wheelSeekLastInput = null;
@@ -1073,10 +1084,16 @@
         window.midgeScene14Seek = {
           get diagnostics() {
             return {
-              phase, running, intro: hasIntro, timelineVisible: !timeline.hidden,
-              time: song.currentTime, duration: song.duration,
-              thresholdDegrees: wheelSeekDegrees, stepSeconds: wheelSeekSeconds,
-              pendingDegrees: wheelSeekTravel, input: wheelSeekLastInput,
+              phase,
+              running,
+              intro: hasIntro,
+              timelineVisible: !timeline.hidden,
+              time: song.currentTime,
+              duration: song.duration,
+              thresholdDegrees: wheelSeekDegrees,
+              stepSeconds: wheelSeekSeconds,
+              pendingDegrees: wheelSeekTravel,
+              input: wheelSeekLastInput,
             };
           },
         };
@@ -1090,14 +1107,20 @@
           // Physical test after media seeking was fixed: clockwise increases the raw angle.
           // Older parent pages only provide the calibrated outward-positive angle.
           const clockwiseDegrees = Number.isFinite(input.leftRawDegrees)
-            ? input.leftRawDegrees : -input.leftDegrees;
-          if (phase !== "song" || timeline.hidden || !Number.isFinite(song.duration) ||
-              !Number.isFinite(clockwiseDegrees)) {
+            ? input.leftRawDegrees
+            : -input.leftDegrees;
+          if (
+            phase !== "song" ||
+            timeline.hidden ||
+            !Number.isFinite(song.duration) ||
+            !Number.isFinite(clockwiseDegrees)
+          ) {
             wheelSeekStart = null;
             wheelSeekTravel = 0;
             return;
           }
-          const continuous = performance.now() - lastWheelTime <= wheelSeekTimeout &&
+          const continuous =
+            performance.now() - lastWheelTime <= wheelSeekTimeout &&
             wheelSeekSequence === input.angleSequence;
           wheelSeekSequence = input.angleSequence;
           if (!continuous || wheelSeekStart === null) {
@@ -1113,9 +1136,12 @@
             return;
           }
           if (Math.abs(delta) < 1e-8) return;
-          if (Math.sign(delta) !== Math.sign(wheelSeekTravel)) wheelSeekTravel = 0;
+          if (Math.sign(delta) !== Math.sign(wheelSeekTravel))
+            wheelSeekTravel = 0;
           wheelSeekTravel += delta;
-          const steps = Math.floor((Math.abs(wheelSeekTravel) + 1e-8) / wheelSeekDegrees);
+          const steps = Math.floor(
+            (Math.abs(wheelSeekTravel) + 1e-8) / wheelSeekDegrees,
+          );
           if (!steps) return;
           const direction = Math.sign(wheelSeekTravel);
           wheelSeekTravel -= direction * steps * wheelSeekDegrees;
@@ -1155,7 +1181,6 @@
           }
           if (!hasIntro) {
             movePointingHand(time, dt);
-
           }
           if (!song.paused) draw(song.currentTime);
           scheduleFrame();
@@ -1343,7 +1368,7 @@
             fontReady = true;
             title.hidden = false;
             if (song.error) showPlaybackError();
-          window.midgeSceneHealth?.ready();
+            window.midgeSceneHealth?.ready();
             scheduleFrame();
           })
           .catch(() => {

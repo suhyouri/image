@@ -486,7 +486,7 @@
           width="448"
           height="600"
           role="img"
-          aria-label="왼손 왼쪽·오른쪽, 오른손 왼쪽·오른쪽 순서의 리듬 레인"
+          aria-label="왼쪽·위·아래·오른쪽 화살표 순서의 리듬 레인"
         ></canvas>
         <section id="chart-editor" hidden aria-label="화살표 편집">
           <div class="chart-row">
@@ -508,8 +508,8 @@
           <div class="chart-row">
             <select id="chart-lane" aria-label="추가할 방향">
               <option value="0">왼손 ←</option>
-              <option value="1">왼손 →</option>
-              <option value="2">오른손 ←</option>
+              <option value="1">왼손 ↑</option>
+              <option value="2">오른손 ↓</option>
               <option value="3">오른손 →</option>
             </select>
             <label
@@ -613,7 +613,7 @@
             ><button id="leave" type="button">장면 나가기</button>
           </div>
           <p id="connection">
-            왼손: 왼쪽 ← · 오른쪽 →　오른손: 왼쪽 ← · 오른쪽 → 키를 놓으면
+            왼손: 왼쪽 ← · 오른쪽 ↑　오른손: 왼쪽 ↓ · 오른쪽 → 키를 놓으면
             정지합니다.
           </p>
           <p>
@@ -37334,9 +37334,9 @@ void main() {
 
         keyboard(keys, dt) {
           const left =
-            Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"));
+            Number(keys.has("ArrowLeft")) - Number(keys.has("ArrowUp"));
           const right =
-            Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
+            Number(keys.has("ArrowRight")) - Number(keys.has("ArrowDown"));
           return this.degrees(left * 90 * dt, right * 90 * dt);
         }
         angles(left, right, now, reset = false, leftSign = 1, rightSign = 1) {
@@ -37511,7 +37511,7 @@ void main() {
         maxHold: 2.4,
         switchSeconds: 0.12,
         perfectHoldRatio: 0.85,
-        keys: ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"],
+        keys: ["ArrowLeft", "ArrowUp", "ArrowDown", "ArrowRight"],
         colors: ["#ff77bb", "#79ccff", "#8eff9c", "#ffd177"],
       };
       const ANALYZED_NOTES = [
@@ -37727,6 +37727,7 @@ void main() {
         [-9, 1],
         [-22, 1],
       ];
+      const ARROW_ANGLES = [-Math.PI / 2, 0, Math.PI, Math.PI / 2];
       const arrowSprites = new Map();
       const ARROW_BAYER = [
         0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5,
@@ -37749,9 +37750,7 @@ void main() {
         canvas.width = canvas.height = size;
         const ctx = canvas.getContext("2d");
         ctx.translate(size / 2, size / 2);
-        ctx.rotate(
-          [-Math.PI / 2, Math.PI / 2, -Math.PI / 2, Math.PI / 2][lane],
-        );
+        ctx.rotate(ARROW_ANGLES[lane]);
         ctx.scale((scale * size) / 96, (scale * size) / 96);
         // Small quadratic fillets soften the tip, shoulders and stem corners alike.
         const corners = ARROW_OUTLINE.map((point, i, points) => {
@@ -37873,9 +37872,7 @@ void main() {
         return output;
       }
       function arrowAccuracy(lane, deltaY) {
-        const angle = [-Math.PI / 2, Math.PI / 2, -Math.PI / 2, Math.PI / 2][
-            lane
-          ],
+        const angle = ARROW_ANGLES[lane],
           c = Math.cos(angle),
           s = Math.sin(angle);
         const pieces = [
@@ -38295,7 +38292,7 @@ void main() {
             );
           const td = document.createElement("td"),
             lane = document.createElement("select");
-          ["왼손 ←", "왼손 →", "오른손 ←", "오른손 →"].forEach((label, i) => {
+          ["왼손 ←", "왼손 ↑", "오른손 ↓", "오른손 →"].forEach((label, i) => {
             const option = document.createElement("option");
             option.value = i;
             option.textContent = label;

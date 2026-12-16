@@ -2,7 +2,11 @@
 <html lang="ko">
   <head>
     <script src="./assets/main/scene-health.js?v=recovery1"></script>
-    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>타로카드 리딩 · This Midge</title>
@@ -152,22 +156,34 @@
       #wheel-controller label {
         display: block;
       }
-      #wheel-controller { color: #fff; }
+      #wheel-controller {
+        color: #fff;
+      }
     </style>
     <link rel="stylesheet" href="./assets/main/sound-meter.css" />
     <script src="./assets/main/sound-meter.js?input-audio1"></script>
     <script src="./assets/main/scene-audio-input.js?v=1"></script>
     <style>
-      #wheel-settings-button, #sound-meter { display: none !important; }
-    </style>
-      <style id="kiosk-cursor">
-      @media (display-mode: fullscreen) {
-        html, body, body * { cursor: none !important; }
+      #wheel-settings-button,
+      #sound-meter {
+        display: none !important;
       }
-      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html,
+        body,
+        body * {
+          cursor: none !important;
+        }
+      }
+      :fullscreen,
+      :fullscreen * {
+        cursor: none !important;
+      }
     </style>
     <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
-</head>
+  </head>
   <body data-wheel-scene data-sound="off">
     <main id="screen" aria-label="타로카드 리딩" aria-describedby="controls">
       <canvas id="stage" width="1024" height="600" aria-hidden="true"></canvas>
@@ -208,7 +224,14 @@
       </p>
       <p id="status" class="sr-only" role="status"></p>
       <p id="loading">카드를 불러오는 중…</p>
-      <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
+      <button
+        id="wheel-settings-button"
+        type="button"
+        aria-controls="wheel-controller"
+        hidden
+      >
+        핸들 연결
+      </button>
     </main>
     <audio
       id="card-slide"
@@ -299,8 +322,10 @@
       let selected = 0;
       const wheelActionDegrees = 30;
       let sceneRunning = true;
-      let wheelTime = -Infinity, wheelSequence = null;
-      let selectionStart = null, confirmStart = null;
+      let wheelTime = -Infinity,
+        wheelSequence = null;
+      let selectionStart = null,
+        confirmStart = null;
 
       let cardBack;
 
@@ -478,13 +503,23 @@
           wheelTime = -Infinity;
           return;
         }
-        if (input?.type !== "midge-wheel-input" || !sceneRunning || document.hidden) return;
+        if (
+          input?.type !== "midge-wheel-input" ||
+          !sceneRunning ||
+          document.hidden
+        )
+          return;
         const { leftDegrees, rightDegrees, angleSequence } = input;
-        if (phase !== "choice" || ![leftDegrees, rightDegrees].every(Number.isFinite)) {
+        if (
+          phase !== "choice" ||
+          ![leftDegrees, rightDegrees].every(Number.isFinite)
+        ) {
           wheelTime = -Infinity;
           return;
         }
-        const continuous = performance.now() - wheelTime <= 160 && wheelSequence === angleSequence;
+        const continuous =
+          performance.now() - wheelTime <= 160 &&
+          wheelSequence === angleSequence;
         wheelTime = performance.now();
         wheelSequence = angleSequence;
         if (!continuous) {
@@ -498,9 +533,12 @@
           selectionStart = leftDegrees;
         }
         confirmStart = Math.min(confirmStart, rightDegrees);
-        if (rightDegrees - confirmStart >= wheelActionDegrees - 1e-8) revealCard();
+        if (rightDegrees - confirmStart >= wheelActionDegrees - 1e-8)
+          revealCard();
       });
-      function clearWheelInput() { wheelTime = -Infinity; }
+      function clearWheelInput() {
+        wheelTime = -Infinity;
+      }
       window.addEventListener("blur", clearWheelInput);
       document.addEventListener("visibilitychange", clearWheelInput);
 
@@ -541,7 +579,7 @@
             phase = "controls";
             subtitle.hidden = false;
             subtitle.setAttribute("aria-label", "조작 안내");
-            const guide = "왼손: 선택   오른손: 결정";
+            const guide = "선택이동:↑  결정:→";
             drawText(subtitleLine, guide);
             status.textContent = guide;
             setTimeout(() => {

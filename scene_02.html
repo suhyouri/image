@@ -143,16 +143,26 @@
     <script src="./assets/main/sound-meter.js?input-audio1"></script>
     <script src="./assets/main/scene-audio-input.js?v=1"></script>
     <style>
-      #wheel-settings-button, #sound-meter { display: none !important; }
-    </style>
-      <style id="kiosk-cursor">
-      @media (display-mode: fullscreen) {
-        html, body, body * { cursor: none !important; }
+      #wheel-settings-button,
+      #sound-meter {
+        display: none !important;
       }
-      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html,
+        body,
+        body * {
+          cursor: none !important;
+        }
+      }
+      :fullscreen,
+      :fullscreen * {
+        cursor: none !important;
+      }
     </style>
     <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
-</head>
+  </head>
   <body data-wheel-scene converstion="on" data-sound="off">
     <main id="screen" aria-label="병원 미니게임" aria-describedby="controls">
       <canvas
@@ -309,7 +319,7 @@
       const hospitalScript = buildHospitalScript();
       const dialogue = hospitalScript.map((entry) => entry.text);
       const hospitalTitle = "병원";
-      const hint = "양손 바깥: 듣기   안쪽: 되감기";
+      const hint = "듣기: ← → 되감기: ↑ ↓";
       const answers = ["예", "아니오"];
       // 18 × 18 glyphs from the game's Bitsy Unicode Asian bitmap font.
       /*
@@ -1020,7 +1030,8 @@ SOFTWARE.
         if (phase === "yes" || phase === "no") return;
         if (sceneMusic.paused)
           sceneMusic.play().catch((error) => {
-            if (error.name === "NotAllowedError" && enableAudio) enableAudio.hidden = false;
+            if (error.name === "NotAllowedError" && enableAudio)
+              enableAudio.hidden = false;
           });
       }
       const enableAudio = document.getElementById("enable-audio");

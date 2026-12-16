@@ -2,7 +2,11 @@
 <html lang="ko">
   <head>
     <script src="./assets/main/scene-health.js?v=recovery1"></script>
-    <link rel="icon" href="./scenes/shared/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link
+      rel="icon"
+      href="./scenes/shared/favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>불안해 하기 · This Midge</title>
@@ -22,20 +26,38 @@
       }
       #intro-title {
         position: absolute;
-        left: 50%; top: 50%;
+        left: 50%;
+        top: 50%;
         transform: translate(-50%, -50%);
-        margin: 0; padding: 16px 24px;
+        margin: 0;
+        padding: 16px 24px;
         background: #000;
       }
-      #intro-title canvas { display: block; width: auto; height: 54px; image-rendering: pixelated; }
+      #intro-title canvas {
+        display: block;
+        width: auto;
+        height: 54px;
+        image-rendering: pixelated;
+      }
       #guide {
         position: absolute;
-        left: 48px; right: 48px; bottom: 30px;
-        margin: 0; padding: 12px 24px;
-        background: #000; pointer-events: none;
+        left: 48px;
+        right: 48px;
+        bottom: 30px;
+        margin: 0;
+        padding: 12px 24px;
+        background: #000;
+        pointer-events: none;
       }
-      #guide canvas { display: block; width: auto; height: 36px; image-rendering: pixelated; }
-      #guide canvas + canvas { margin-top: 8px; }
+      #guide canvas {
+        display: block;
+        width: auto;
+        height: 36px;
+        image-rendering: pixelated;
+      }
+      #guide canvas + canvas {
+        margin-top: 8px;
+      }
       #status:not(:empty) {
         position: absolute;
         top: 24px;
@@ -58,27 +80,41 @@
       #wheel-controller label {
         display: block;
       }
-      #wheel-controller { color: #fff; }
+      #wheel-controller {
+        color: #fff;
+      }
     </style>
     <link rel="stylesheet" href="./assets/main/sound-meter.css" />
     <script src="./assets/main/sound-meter.js?input-audio1"></script>
     <script src="./assets/main/scene-audio-input.js?v=1"></script>
     <style>
-      #wheel-settings-button, #sound-meter { display: none !important; }
-    </style>
-      <style id="kiosk-cursor">
-      @media (display-mode: fullscreen) {
-        html, body, body * { cursor: none !important; }
+      #wheel-settings-button,
+      #sound-meter {
+        display: none !important;
       }
-      :fullscreen, :fullscreen * { cursor: none !important; }
+    </style>
+    <style id="kiosk-cursor">
+      @media (display-mode: fullscreen) {
+        html,
+        body,
+        body * {
+          cursor: none !important;
+        }
+      }
+      :fullscreen,
+      :fullscreen * {
+        cursor: none !important;
+      }
     </style>
     <link rel="stylesheet" href="assets/main/kiosk-viewport.css?v=20261130-2" />
-</head>
+  </head>
   <body data-wheel-scene data-sound="off">
     <div id="display-frame">
       <main id="screen" tabindex="-1" aria-label="손톱 거스러미 떼기">
         <canvas id="stage" width="1024" height="600"></canvas>
-        <h1 id="intro-title" aria-label="불안해 하기" hidden><canvas aria-hidden="true"></canvas></h1>
+        <h1 id="intro-title" aria-label="불안해 하기" hidden>
+          <canvas aria-hidden="true"></canvas>
+        </h1>
         <div id="guide" role="status" hidden>
           <canvas aria-hidden="true"></canvas>
           <canvas aria-hidden="true"></canvas>
@@ -86,10 +122,22 @@
           <canvas aria-hidden="true"></canvas>
         </div>
         <p id="status" class="sr-only" role="status"></p>
-        <button id="wheel-settings-button" type="button" aria-controls="wheel-controller" hidden>핸들 연결</button>
+        <button
+          id="wheel-settings-button"
+          type="button"
+          aria-controls="wheel-controller"
+          hidden
+        >
+          핸들 연결
+        </button>
       </main>
     </div>
-    <audio id="scene-music" src="./scenes/scene_12/bg-clock.wav" preload="auto" loop></audio>
+    <audio
+      id="scene-music"
+      src="./scenes/scene_12/bg-clock.wav"
+      preload="auto"
+      loop
+    ></audio>
     <script src="./assets/main/display.js"></script>
     <script src="./assets/fonts/unicode-asian.js"></script>
     <script src="./assets/fonts/bitmap-text.js"></script>
@@ -187,13 +235,15 @@
         const grasp = { x: -156, y: 41 };
 
         function setGuide() {
-          const lines = ["오른손: 좌우"];
-          guide.replaceChildren(...lines.map(text => {
-            const canvas = document.createElement("canvas");
-            canvas.setAttribute("aria-hidden", "true");
-            window.midgeBitmapText.draw(canvas, text);
-            return canvas;
-          }));
+          const lines = ["이동: ← →"];
+          guide.replaceChildren(
+            ...lines.map((text) => {
+              const canvas = document.createElement("canvas");
+              canvas.setAttribute("aria-hidden", "true");
+              window.midgeBitmapText.draw(canvas, text);
+              return canvas;
+            }),
+          );
           guide.setAttribute("aria-label", lines.join(". "));
           guide.hidden = true;
         }
@@ -207,7 +257,8 @@
             introComplete = true;
             keys.clear();
             wheel = { left: 0, right: 0, receivedAt: -Infinity };
-            status.textContent = "오른손: 좌우. 바깥으로 돌리면 오른쪽, 안쪽으로 돌리면 왼쪽.";
+            status.textContent =
+              "오른손: 좌우. 바깥으로 돌리면 오른쪽, 안쪽으로 돌리면 왼쪽.";
           }
         }
 
@@ -446,7 +497,8 @@
           if (art && running && !document.hidden) {
             if (endingElapsed !== null) {
               endingElapsed += dt;
-              if (release) release.elapsed = Math.min(regrowDelay, release.elapsed + dt);
+              if (release)
+                release.elapsed = Math.min(regrowDelay, release.elapsed + dt);
               draw(time);
               if (endingElapsed >= 3) {
                 finished = true;
@@ -469,7 +521,9 @@
               if (release.elapsed >= regrowDelay + regrowDuration) resetGrip();
             } else {
               const hasWheel = time - wheel.receivedAt <= 180;
-              const leftKey = Number(keys.has("ArrowLeft") || keys.has("ArrowDown"));
+              const leftKey = Number(
+                keys.has("ArrowLeft") || keys.has("ArrowDown"),
+              );
               const left = Math.max(
                 leftKey,
                 hasWheel ? Math.max(0, -wheel.right) : 0,
@@ -480,10 +534,7 @@
               );
               if (!pointer && !queuedPull) {
                 targetApproach = clamp(targetApproach + (left - up) * dt * 2.1);
-                const pull =
-                  !up && approach === 1
-                    ? left
-                    : 0;
+                const pull = !up && approach === 1 ? left : 0;
                 targetStretch = clamp(
                   targetStretch + (pull ? pull * 1.7 : up ? -2.1 : -0.7) * dt,
                 );
@@ -573,7 +624,9 @@
             event.altKey ||
             event.ctrlKey ||
             event.metaKey ||
-            !["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"].includes(event.key)
+            !["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"].includes(
+              event.key,
+            )
           )
             return;
           event.preventDefault();
@@ -587,11 +640,7 @@
           wheel = { left: 0, right: 0, receivedAt: -Infinity };
         });
         window.addEventListener("message", (event) => {
-          if (
-            event.source !== window.parent ||
-            event.origin !== origin
-          )
-            return;
+          if (event.source !== window.parent || event.origin !== origin) return;
           if (event.data?.type === "midge-mini-state") {
             running = event.data.running === true && !finished;
             syncMusic();
@@ -639,10 +688,13 @@
               background: context.createPattern(tile, "repeat"),
             };
             setGuide();
-            window.midgeBitmapText.draw(sceneTitle.querySelector("canvas"), "불안해 하기");
+            window.midgeBitmapText.draw(
+              sceneTitle.querySelector("canvas"),
+              "불안해 하기",
+            );
             sceneTitle.hidden = false;
             status.textContent = "불안해 하기";
-          window.midgeSceneHealth?.ready();
+            window.midgeSceneHealth?.ready();
             draw(0);
             requestAnimationFrame(frame);
           })
